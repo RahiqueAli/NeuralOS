@@ -1,5 +1,7 @@
 # NeuralOS 0.5 for Windows
 
+![NeuralOS Rewind comparing two versions of the Atlas launch notes](preview.png)
+
 Open **NeuralOS.exe** in this folder. Keep the other files alongside it. This edition shares the local database and Python engine with Second Brain 0.4 and Rewind 0.3. Avoid editing in both windows at once. NeuralOS Web and the earlier desktop edition remain in the v0.2 folder.
 
 ## Conversations
