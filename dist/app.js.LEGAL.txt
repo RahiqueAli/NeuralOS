@@ -1,0 +1,131 @@
+Bundled license information:
+
+react/cjs/react.production.js:
+  /**
+   * @license React
+   * react.production.js
+   *
+   * Copyright (c) Meta Platforms, Inc. and affiliates.
+   *
+   * This source code is licensed under the MIT license found in the
+   * LICENSE file in the root directory of this source tree.
+   */
+
+scheduler/cjs/scheduler.production.js:
+  /**
+   * @license React
+   * scheduler.production.js
+   *
+   * Copyright (c) Meta Platforms, Inc. and affiliates.
+   *
+   * This source code is licensed under the MIT license found in the
+   * LICENSE file in the root directory of this source tree.
+   */
+
+react-dom/cjs/react-dom.production.js:
+  /**
+   * @license React
+   * react-dom.production.js
+   *
+   * Copyright (c) Meta Platforms, Inc. and affiliates.
+   *
+   * This source code is licensed under the MIT license found in the
+   * LICENSE file in the root directory of this source tree.
+   */
+
+react-dom/cjs/react-dom-client.production.js:
+  /**
+   * @license React
+   * react-dom-client.production.js
+   *
+   * Copyright (c) Meta Platforms, Inc. and affiliates.
+   *
+   * This source code is licensed under the MIT license found in the
+   * LICENSE file in the root directory of this source tree.
+   */
+
+react/cjs/react-jsx-runtime.production.js:
+  /**
+   * @license React
+   * react-jsx-runtime.production.js
+   *
+   * Copyright (c) Meta Platforms, Inc. and affiliates.
+   *
+   * This source code is licensed under the MIT license found in the
+   * LICENSE file in the root directory of this source tree.
+   */
+
+lucide-react/dist/esm/shared/src/utils.js:
+lucide-react/dist/esm/defaultAttributes.js:
+lucide-react/dist/esm/Icon.js:
+lucide-react/dist/esm/createLucideIcon.js:
+lucide-react/dist/esm/icons/arrow-down-to-line.js:
+lucide-react/dist/esm/icons/arrow-right.js:
+lucide-react/dist/esm/icons/arrow-up-right.js:
+lucide-react/dist/esm/icons/arrow-up.js:
+lucide-react/dist/esm/icons/audio-lines.js:
+lucide-react/dist/esm/icons/blocks.js:
+lucide-react/dist/esm/icons/book-open.js:
+lucide-react/dist/esm/icons/bookmark.js:
+lucide-react/dist/esm/icons/brain.js:
+lucide-react/dist/esm/icons/check.js:
+lucide-react/dist/esm/icons/chevron-down.js:
+lucide-react/dist/esm/icons/chevron-right.js:
+lucide-react/dist/esm/icons/circle-alert.js:
+lucide-react/dist/esm/icons/code-xml.js:
+lucide-react/dist/esm/icons/command.js:
+lucide-react/dist/esm/icons/copy.js:
+lucide-react/dist/esm/icons/cpu.js:
+lucide-react/dist/esm/icons/download.js:
+lucide-react/dist/esm/icons/file-text.js:
+lucide-react/dist/esm/icons/files.js:
+lucide-react/dist/esm/icons/folder-open.js:
+lucide-react/dist/esm/icons/folder-search.js:
+lucide-react/dist/esm/icons/folder-tree.js:
+lucide-react/dist/esm/icons/folder.js:
+lucide-react/dist/esm/icons/ghost.js:
+lucide-react/dist/esm/icons/git-branch.js:
+lucide-react/dist/esm/icons/git-compare.js:
+lucide-react/dist/esm/icons/graduation-cap.js:
+lucide-react/dist/esm/icons/history.js:
+lucide-react/dist/esm/icons/lightbulb.js:
+lucide-react/dist/esm/icons/loader-circle.js:
+lucide-react/dist/esm/icons/lock-keyhole.js:
+lucide-react/dist/esm/icons/message-square.js:
+lucide-react/dist/esm/icons/mic.js:
+lucide-react/dist/esm/icons/monitor.js:
+lucide-react/dist/esm/icons/moon.js:
+lucide-react/dist/esm/icons/network.js:
+lucide-react/dist/esm/icons/panel-left.js:
+lucide-react/dist/esm/icons/paperclip.js:
+lucide-react/dist/esm/icons/pen-line.js:
+lucide-react/dist/esm/icons/pin-off.js:
+lucide-react/dist/esm/icons/pin.js:
+lucide-react/dist/esm/icons/play.js:
+lucide-react/dist/esm/icons/plus.js:
+lucide-react/dist/esm/icons/radio.js:
+lucide-react/dist/esm/icons/refresh-cw.js:
+lucide-react/dist/esm/icons/rotate-ccw.js:
+lucide-react/dist/esm/icons/route.js:
+lucide-react/dist/esm/icons/scan-text.js:
+lucide-react/dist/esm/icons/search.js:
+lucide-react/dist/esm/icons/settings.js:
+lucide-react/dist/esm/icons/shield-check.js:
+lucide-react/dist/esm/icons/sparkles.js:
+lucide-react/dist/esm/icons/square.js:
+lucide-react/dist/esm/icons/sun.js:
+lucide-react/dist/esm/icons/target.js:
+lucide-react/dist/esm/icons/thumbs-down.js:
+lucide-react/dist/esm/icons/thumbs-up.js:
+lucide-react/dist/esm/icons/trash-2.js:
+lucide-react/dist/esm/icons/undo-2.js:
+lucide-react/dist/esm/icons/wand-sparkles.js:
+lucide-react/dist/esm/icons/x.js:
+lucide-react/dist/esm/icons/zap.js:
+lucide-react/dist/esm/lucide-react.js:
+  /**
+   * @license lucide-react v0.544.0 - ISC
+   *
+   * This source code is licensed under the ISC license.
+   * See the LICENSE file in the root directory of this source tree.
+   */

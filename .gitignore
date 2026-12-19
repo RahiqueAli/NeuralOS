@@ -1,0 +1,14 @@
+data/
+__pycache__/
+node_modules/
+src-tauri/target/
+src-tauri/gen/
+*.pyc
+NeuralOS.exe
+runtime/
+ai/
+.ruff_cache/
+.build/
+NeuralOS Rewind.exe
+NeuralOS Second Brain.exe
+NeuralOS Mira.exe
