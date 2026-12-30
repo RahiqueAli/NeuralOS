@@ -1,23 +1,68 @@
-# NeuralOS 0.5 for Windows
+# NeuralOS
 
-![NeuralOS Rewind comparing two versions of the Atlas launch notes](preview.png)
+<p align="center">
+  <a href="https://github.com/RahiqueAli/NeuralOS"><img src="https://img.shields.io/badge/Repository-NeuralOS-2E1065?style=for-the-badge&amp;logo=github&amp;logoColor=white&amp;labelColor=130A24" alt="Repository — NeuralOS"></a>
+  <a href="https://github.com/RahiqueAli/NeuralOS/releases/latest/download/NeuralOS.apk"><img src="https://img.shields.io/badge/APK%20Download-Android-2E1065?style=for-the-badge&amp;logo=android&amp;logoColor=white&amp;labelColor=130A24" alt="APK Download — Android"></a>
+  <a href="https://rahiqueali.github.io/NeuralOS/"><img src="https://img.shields.io/badge/Live%20Demo-GitHub%20Pages-2E1065?style=for-the-badge&amp;logo=githubpages&amp;logoColor=white&amp;labelColor=130A24" alt="Live demo — GitHub%20Pages"></a>
+</p>
 
-Open **NeuralOS.exe** in this folder. Keep the other files alongside it. This edition shares the local database and Python engine with Second Brain 0.4 and Rewind 0.3. Avoid editing in both windows at once. NeuralOS Web and the earlier desktop edition remain in the v0.2 folder.
+NeuralOS combines a Windows AI workspace with a lightweight Android and web companion.
+
+## NeuralOS Pocket · Android and web
+
+[Download the signed APK](https://github.com/RahiqueAli/NeuralOS/releases/latest/download/NeuralOS.apk) for Android 8 or newer with an updated Android System WebView, or [open the web app](https://rahiqueali.github.io/NeuralOS/). On Android, open the APK and confirm installation. If prompted, allow installation for the download app and switch that permission off afterward.
+
+- **Smart tools** handles arithmetic and device time offline. Other questions use Wikipedia topic search or Open-Meteo for city weather. Try “weather in Kolkata” or “what is a neural network?”.
+- **My notes** finds matching passages in pasted text offline. Notes stay in memory until reload. Excerpts can appear in saved conversations.
+- **AI server** sends up to eight messages to your chosen OpenAI-compatible HTTPS chat completions endpoint. Select the mode, enter the full URL, model ID and optional key. The service must allow CORS from the web or Android app origin. Use only a trusted provider and a restricted key. The key stays in memory. No server or desktop model is bundled.
+- History is stored separately on each device and browser. Temporary starts a fresh conversation without saving it. Provider retention policies still apply. Pocket does not control your PC or synchronize desktop files.
+
+### Build the Android app
+
+With Android SDK platform 35, Build Tools 35.0.0 and JDK 17 or newer, run `powershell -File android/build.ps1` on Windows. Override `-Sdk` and `-Jdk` if needed. The script packages the same three static files in `docs/` used by GitHub Pages. Keep the signing material in `.build/android/` private and backed up for upgrades. The output is `.build/android/NeuralOS.apk`.
+
+## NeuralOS 0.9 for Windows
+
+![NeuralOS assistant and local workspace](neuralos-09.png)
+
+If you have a packaged Windows build, open **NeuralOS.exe** in its folder. GitHub source downloads omit the executable, local AI weights and private runtime files. Keep the other files alongside it. This edition shares the local database and Python engine with Second Brain 0.4 and Rewind 0.3. Avoid editing in both windows at once. NeuralOS Web and the earlier desktop edition remain in the v0.2 folder.
+
+## New in 0.9
+
+- **Assistant** gives best-effort answers and explains uncertainty. When live sources fail, the model can still provide background. A source mismatch shows the nearest excerpt. **Review** asks the same installed model to check an ordinary answer in a second pass. It costs time and can still miss errors. **Correct** saves an explicit replacement answer. Matching ordinary questions can reuse it after capitalization and whitespace normalization. Review and remove corrections in **Memory**. Corrections are separate from chat history and do not train model weights.
+- **Vision** uses [Qwen3-VL 4B](https://ollama.com/library/qwen3-vl:4b) for PNG and JPEG attachments. Images are scaled to fit 896 × 896 for analysis. The model sees images on this PC. Photos stay in the session and are not copied to history. Answers describing them can appear in history. Use Temporary to avoid this. Multiple images and long passages may exceed model context. Screen capture and scanned PDFs still use OCR.
+- **Create** generates 512 × 512 images with SD-Turbo. For a silent MP4 use one to three scene descriptions on separate lines. Each generates a still with four seconds of procedural snow, embers or crossfades. Choose Crossfade only with at least two scenes. This is motion design, not a full text-to-video model. Output files are kept in `data/creations`. A seed allows similar reruns. Close other GPU-heavy applications if rendering fails.
+- **Workspace → Research** proposes a small search plan that you can edit. When approved, the agent searches indexed files, checks the report's references, and shows the passages. **Workspace → Desktop & sync** lists visible windows on demand. Pick a window and confirm one action such as tiling, focusing, restoring or minimizing. These controls do not execute arbitrary model-generated commands.
+- **Conversation sync** uses a user-selected folder. Use a private folder managed by OneDrive or another sync client on both PCs. Preview first and choose Sync chat copies now on each PC. Changes are separate versions. Old copies remain in the folder after local deletion. Files are unencrypted. Only use a trusted folder. NeuralOS does not verify provider connectivity or run a background sync service.
+- The calculator also supports common metric conversions, temperatures, summary statistics, square roots and integer-coefficient quadratics in standard form. Try `solve x^2 - 5x + 6 = 0`, `mean of 2,4,9` and `convert 25 c to f`.
+
+## Getting reliable answers
+
+- Local chat uses Qwen3 4B Instruct when available. Select Qwen2.5 1.5B in Settings to save memory. Older installations with the original default switch to Qwen3 when installed. Explicit selections in 0.6 take priority. A model can still give incorrect answers.
+- **Web auto** is the default for a new setup. A previous Web on/off choice is respected. Auto uses a trained MiniLM classifier and timing cues to decide whether a short, standalone question needs public information. It skips some sensitive patterns, but cannot detect every private detail. Select **Web off** or **Temporary** before entering sensitive information. **Web on** requests search for general questions. No chat history is sent to search providers.
+- Current questions can use Bing, Wikipedia, linked articles, Google News (India English edition) or [Open-Meteo](https://open-meteo.com/) for a named city. Try “What is the weather in Kolkata?” or “Latest technology news”. Times on headlines are in your computer's time zone. Weather uses the chosen city's time zone. Live data is fetched per question and may be delayed. A model answer is not a live data feed.
+- Reproduce the routing experiment with `python -B -X utf8 train_live.py`. This trains the classification layer in `models/live.npz` with 72 synthetic queries, leaving Qwen and MiniLM weights fixed. It classified 15 of 16 held-out examples correctly. That small test measures search routing only. Restart after training.
+- Check web and attachment excerpts below each answer. The app checks reference numbers and numerical values against the cited text before displaying a sourced reply. These checks cannot establish whether the source is accurate, current or relevant.
+- Try “15% of 420”, “Solve 2x + 5 = 13” or “0.1 + 0.2”. The calculator handles exact fractions, decimal arithmetic, integer powers, percentages, linear equations in x and a limited set of two-item price comparisons. Other questions can still require model reasoning.
+- After upgrading, refresh Files to rebuild the index. Windows OCR runs locally on image-only PDF pages. Review OCR for recognition errors.
 
 ## Conversations
 
-Choose **Standard**, **Brief**, **Tutor**, **Developer** or **Detailed** above the composer. Typed local replies appear progressively, then render as Markdown with tables and copyable code. Stop generation from the send button while an answer is streaming. A stopped request puts the prompt back in the composer.
+Choose **Standard**, **Brief**, **Tutor**, **Developer** or **Detailed** in the composer. Typed local replies appear progressively, then render as Markdown with tables and copyable code. Stop generation from the send button while an answer is streaming. A stopped request puts the prompt back in the composer.
 
-- **Save chat** keeps a snapshot of typed AI questions and answers in the unencrypted local database. **Saved chats** searches titles and message bodies. Open, pin, rename, export to Markdown or delete a snapshot. Choose **Update chat** to keep later messages, or **Save copy** for a separate version. Tools, retrieved files and attachment excerpts stay out of snapshots. Memory entries are managed separately.
-- **Retry**, **Edit prompt** and **Branch** let you explore alternatives. Use **Back to original** to return to the earlier thread. Save a branch before leaving it if you want to keep it after closing the app.
-- Select **Temporary** in an empty conversation to disable memory lookup, automatic memory, chat saving and desktop commands for that thread. **New session** clears the thread and its branches. The separate Model Lab, Files and College tools have their own storage controls.
-- The paperclip attaches one local TXT, MD, CSV, DOCX or text PDF to this thread. It uses the existing extraction limits of 12 MB, up to 3,600 normalized characters and the first six PDF pages. Expand the source under a reply to inspect up to three passages. Offsets use the filtered extracted text. File-scoped replies skip memory. The document is held in this session, so reattach it to a reopened chat for new questions. Saving a chat includes text quoted in its answers.
+- **History** (Ctrl + H) automatically saves completed Assistant chat exchanges to the local SQLite database. History includes older saved chats. Search titles and message text, pin favorites, archive or restore threads, rename, export Markdown, or delete individual conversations. **Folder** accepts a new name or an existing one. Leave it blank to remove a chat from its folder. Folders are labels, with no movement of files. Up to 40 chats appear in the sidebar with pins first.
+- Continuing a conversation updates that thread. **Save copy** duplicates it. **Retry**, **Edit prompt** and **Branch** start a separate history entry on the next completed reply. **Back to original** restores your previous view. History contains the typed questions, reply text and model labels. It excludes tool actions, file contents and source panels, though answers can quote sources. Memory is separate. The database is unencrypted and shared by anyone with access to this project folder. History cannot recover previously unsaved conversations.
+- **Compare models** beside the model selector runs two installed models sequentially. Both receive the same prompt and chat context. Web, memory and command execution are off during comparison. Answers appear side by side at wider widths and stack in narrow windows. Comparisons can take longer while models switch.
+- **Workspace** expands to show Model Lab, College, Second Brain, Rewind, Workflows and Memory. Type `/` in the composer to find prompts, or `@` to select an indexed file. Arrow keys and Enter select a result. Escape dismisses the list.
+- **Prompts** includes four starters and a local library for your own reusable prompts. Select one to place it in the composer for editing. The header model selector changes local models. The lightning button opens Quick launch. **Read aloud** uses an available local Windows browser speech voice.
+- Select **Temporary** in an empty conversation to disable memory lookup, automatic memory, chat saving and desktop commands for that thread. **New chat** clears the thread and its branches. The separate Model Lab, Files and College tools have their own storage controls.
+- The + menu attaches up to four local TXT, MD, CSV, DOCX, PDF, PNG or JPEG to this thread. Each attachment is limited to 12 MB. The reader processes all PDF pages and ranks up to 100 candidate chunks before picking excerpts. Expand the source under a reply to inspect up to four passages. Offsets use the filtered extracted text. File-scoped replies skip memory. Documents are held in this session, so reattach them to a reopened chat for new questions. History includes any text quoted in an answer.
 
 ## Model Lab
 
-Open **Model Lab** from the sidebar or use the blocks button next to a typed Assistant draft. Standard chat and College stay local. The lab has its own per-request controls.
+Open **Model Lab** from the sidebar or use the blocks button next to a typed Assistant draft. College runs locally. Assistant web lookup is controlled separately. The lab has its own per-request controls.
 
-- **Auto route** uses MiniLM similarity and task cues. Simple requests go to Qwen2.5 1.5B. Coding uses Qwen2.5 Coder 0.5B locally. Reasoning and coding can use an approved OpenAI model within the cost cap.
+- **Auto route** uses MiniLM similarity and task cues. Simple requests go to the first installed local model. Coding uses Qwen2.5 Coder 0.5B locally. Reasoning and coding can use an approved OpenAI model within the cost cap.
 - **Compare** runs both local models and optionally a third cloud model. Select **Use indexed evidence** to include the top three available passages. The judge validates the answer and quote fields, checks verbatim support, compares normalized answer text, and shows differences. A textual match can still be factually wrong.
 - **Generate JS** drafts code. **Review in sandbox** opens the editable program and shows changes before a separate run approval. QuickJS runs in WebAssembly with a 16 MiB heap, 512 KiB stack, 1.5 second interrupt timer, and a five-second process timeout. Use `console.log` for output. The guest has no host filesystem, network, process or package bindings. Requires Node.js and `npm.cmd ci` in a fresh checkout.
 - **Review request** shows the filtered payload and destinations. Approval is single-use and expires in five minutes. Lab runs save prompts, tool calls, outputs, versions and diffs in unencrypted local SQLite. A replay uses the saved inputs and evidence, requests new approval and compares the output. Recent traces lists the latest 100 runs. Delete a trace from its detail view. Existing file moves use their own preview and Apply action.
@@ -39,11 +84,11 @@ The dashboard aggregates retained lab traces and computes nearest-rank p95 over 
 
 ## College desk
 
-Select a folder of syllabi, notices or past papers in **Files**, refresh the index after edits, then open **College**. Each question is independent. Type English, Hindi, Bengali or Hinglish, or dictate with English or [Hindi Vosk](https://alphacephei.com/vosk/models). Review the transcript before sending. Cross-language search uses a small glossary and training examples. Answers quote a single passage in its original language. Select the filename to locate the source. The shared index reads up to 3,600 characters per file and at most six PDF pages. Scanned images need OCR before indexing.
+Select a folder of syllabi, notices or past papers in **Files**, refresh the index after edits, then open **College**. Each question is independent. Type English, Hindi, Bengali or Hinglish, or dictate with English or [Hindi Vosk](https://alphacephei.com/vosk/models). Review the transcript before sending. Cross-language search uses a small glossary and training examples. Answers quote a single passage in its original language. Select the filename to locate the source. The shared index reads up to 36,000 characters per file and at most 60 PDF pages.
 
-College combines keyword overlap and MiniLM similarity, reranks sentences and checks the top result with local Qwen2.5 1.5B Q4_K_M. It declines when evidence is insufficient. Pattern filters screen common abusive or injection phrases and can miss variants. Up to ten questions per minute are allowed. The dashboard records timing, model tokens, outcomes, ratings and a hash of the question and source match in SQLite. Ratings influence later rankings for that same match. API charges exclude local electricity and equipment.
+College combines keyword overlap and MiniLM similarity, reranks sentences and checks the top result with local Qwen3 4B Instruct when installed, otherwise Qwen2.5 1.5B. It declines when evidence is insufficient. Pattern filters screen common abusive or injection phrases and can miss variants. Up to ten questions per minute are allowed. The dashboard records timing, model tokens, outcomes, ratings and a hash of the question and source match in SQLite. Ratings influence later rankings for that same match. API charges exclude local electricity and equipment.
 
-Run `python -B train_college.py` to retrain the rank-eight LoRA update on the MiniLM query projection using 16 custom pairs. Restart the app to load the new adapter. Qwen uses the bundled weights. Run `python -B -X utf8 evaluate_college.py` for two prompts on 40 answerable and 10 unanswerable synthetic questions. Accuracy requires the expected source and answer substring or a correct abstention. The unsupported-answer rate counts incorrect non-abstentions divided by all questions. Timings include model startup when needed. These development cases were used during tuning.
+Run `python -B train_college.py` to retrain the rank-eight LoRA update on the MiniLM query projection using 16 custom pairs. Restart the app to load the new adapter. Qwen uses the bundled weights. Run `python -B -X utf8 evaluate_college.py` for two prompts on 40 answerable and 10 unanswerable synthetic questions. Accuracy requires the expected source and answer substring or a correct abstention. The unsupported-answer rate counts incorrect non-abstentions divided by all questions. Timings include model startup when needed. These development cases were used during tuning. In a 0.6 run with Qwen3 4B the default prompt answered 36 of 40 answerable questions and declined all ten unsupported ones (46/50 overall). Four answerable questions were missed. This is a small synthetic benchmark, not a general chat accuracy estimate.
 
 For an MCP client, configure a local stdio server with command `python` and arguments `-B`, `-X`, `utf8` and the absolute path to `college_mcp.py`. The client can list indexed filenames with `college_files` and retrieve quoted evidence with `college_answer`. Only connect clients that may read the selected documents.
 
@@ -85,7 +130,7 @@ Select **Assistant** in the sidebar to chat.
 
 1. Ask **What is the capital of France?** and follow up with **Which river runs through it?**. The first response may take 30–60 seconds while the local model starts and prepares the GPU.
 2. Try **Plan find my budget and summarize the costs**. Inspect the proposed steps. Choose **Run these steps** or **Edit and save**. The sample studio budget totals ₹26,450.
-3. To ask about another app, put it behind NeuralOS on the primary display. Click the scan icon beside **+**. Hide sensitive information, then choose **Capture once**. Review and edit the recognized text. Choose **Ask locally** or cancel.
+3. To ask about another app, put it behind NeuralOS on the primary display. Choose **+ → Read screen**. Hide sensitive information, then choose **Capture once**. Review and edit the recognized text. Choose **Ask locally** or cancel.
 4. Click the moon or sun to switch themes. The down arrow hides the window to the system tray. Press **Ctrl + Alt + M** to bring it back or click its orange tray icon. Settings shows whether the shortcut registered. The window close button and tray **Quit** exit the app.
 
 ## Voice
@@ -96,8 +141,8 @@ To wake the app from the tray, open **Settings → Hey Neural → Enable for thi
 
 ## What stays local
 
-- The bundled Qwen2.5 1.5B model runs through a private Ollama process on a dynamically assigned loopback port. It starts on the first model request. There is no separate Ollama installation or account. Use **Settings → Assistant mode → Local commands** to disable AI responses.
-- Chat includes up to three previous chat exchanges in this session and relevant saved memories. **Ctrl + N** starts a new session. **Ctrl + K** focuses the input. The local model can make mistakes. Check its proposed actions and answers.
+- The selected Qwen model runs through a private Ollama process on a dynamically assigned loopback port. It starts on the first model request. There is no separate Ollama installation or account. Use **Settings → Assistant mode → Local commands** to disable AI responses.
+- Chat includes up to three previous exchanges in this session. Local general chat can use saved memories. **Ctrl + N** starts a new session. **Ctrl + K** focuses the input. The local model can make mistakes. Check its proposed actions and answers.
 - **Remember I prefer morning meetings** stores a fact. **Recall my meeting preferences** retrieves it. Memory, workflow definitions, folder paths, document excerpts, vectors and move records are kept unencrypted in `data/neuralos.sqlite3`. Local Ollama service state and diagnostic logs live under `data/ollama`. Keep the data folder private.
 - In **Memory**, enable **Automatically remember chats and preferences** to save a short first-sentence summary of each new AI exchange or a recognized English preference. This starts off. The three newest recognized preferences accompany future AI questions. Summaries are retrieved by relevance. Turning off automatic saving keeps existing memories available. Use the trash icon to delete an entry and clear the active conversation.
 - Screen reading uses Windows OCR on one primary-display screenshot, with a limit of 5,200 characters in the review box. The app does not save the image. It only passes the edited text to the model when you submit it. This feature reads text and does not interpret visual layouts or click controls.
@@ -107,9 +152,16 @@ To wake the app from the tray, open **Settings → Hey Neural → Enable for thi
 
 **Open Calculator**, **Open Notepad**, **Open File Explorer** and **Open Microsoft Edge** launch supported apps. **Find beach vacation** searches by meaning and keywords. **Run Project brief** starts a saved workflow.
 
-Use **Files → Choose folder** to replace the sample index with a local folder. Refresh after editing files. The index covers up to 200 TXT, MD, CSV, DOCX and text-based PDF files across four subfolder levels. It skips hidden and linked items and files over 12 MB. It indexes the first 3,600 extracted characters, up to six pages for PDF or 180 paragraphs for Word.
+Use **Files → Choose folder** to replace the sample index with a local folder. Refresh after editing files. The index covers up to 200 TXT, MD, CSV, DOCX and text-based PDF files across four subfolder levels. It skips hidden and linked items and files over 12 MB. It indexes the first 36,000 extracted characters, up to 60 pages for PDF. Word paragraphs and table cells are included.
 
 **Organize files** previews category folders for top-level documents. Review the selection before applying. **Files → Undo last moves** previews the latest batch for this folder. Undo can leave empty folders. Files that have changed and destination conflicts can block a batch. If a move fails partway through, refresh to see which files moved. Keep backups of important files.
+
+## Design references
+
+The [Open WebUI chat guide](https://docs.openwebui.com/features/chat/) informed the local comparison tool and the prompt and file shortcuts. The [Open-Meteo forecast API](https://open-meteo.com/en/docs) provides current weather estimates and [geocoding](https://open-meteo.com/en/docs/geocoding-api) resolves place names.
+
+
+Open WebUI's [chat controls](https://github.com/open-webui/docs/blob/main/docs/features/chat/index.mdx) and [folders](https://github.com/open-webui/docs/blob/main/docs/features/folders/index.mdx) informed the sidebar and history organization. [Cherry Studio](https://github.com/CherryHQ/cherry-studio) informed local conversation search, model access and spoken replies. NeuralOS uses its own React interface, procedural glass artwork and local SQLite implementation.
 
 ## Source and verification
 
@@ -129,6 +181,11 @@ Copy-Item src-tauri/target/debug/neuralos.exe "./NeuralOS.exe"
 The runtime includes the four native DLLs from the vosk 0.3.45 Windows x64 wheel. Preserve these alongside the Python packages. An installed Windows OCR language is needed for screen reading. Theme preferences are stored by WebView2.
 
 ## Components
+
+- The local vision manifest is `qwen3-vl:4b`. The media runtime in `ai/art` uses [stable-diffusion.cpp](https://github.com/leejet/stable-diffusion.cpp/releases/tag/master-1352-400a530) for Windows Vulkan and [SD-Turbo Q8](https://huggingface.co/Green-Sky/SD-Turbo-GGUF/tree/19a31586d02d64a73b4419bc193b3ecfaf38e1f0). The checkpoint is named `sd_turbo.gguf`. Keep the runtime DLLs and license notices together. OpenCV and imageio-ffmpeg render the MP4. Check the included Stability AI license before redistribution.
+
+
+- Qwen3 4B Instruct is installed under ai/models as qwen3:4b-instruct with its Ollama manifest and license. Keep the model directory alongside the executable. It is excluded from Git along with the other local runtimes.
 
 - [Ollama 0.40.23](https://github.com/ollama/ollama/releases/tag/v0.40.23) with Windows CPU and Vulkan libraries. License files are included in ai.
 - [Qwen2.5 1.5B](https://ollama.com/library/qwen2.5:1.5b), local weights, template and license under ai/models. The downloaded registry blobs were checked against the manifest SHA-256 hashes.

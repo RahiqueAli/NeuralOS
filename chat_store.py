@@ -1,31 +1,9 @@
 """Explicit snapshots of typed model exchanges. Never persist executable UI actions."""
 import json
-import asyncio
 import re
 from pathlib import Path
 from guardrails import filtered, redact
-from library import TYPES, extract, plain, chunk_spans
-
-
-def document_pages(path):
-    suffix = path.suffix.lower()
-    if suffix == ".pdf":
-        import pymupdf
-        with pymupdf.open(path) as pdf:
-            for page in pdf:
-                yield page.number + 1, page.get_text()
-    elif suffix == ".docx":
-        import docx
-        doc = docx.Document(path)
-        yield None, "\n".join([p.text for p in doc.paragraphs] +
-                                [cell.text for table in doc.tables for row in table.rows for cell in row.cells])
-    elif suffix in {".jpg", ".jpeg", ".png"}:
-        from PIL import Image
-        from screen import recognize
-        with Image.open(path) as image:
-            yield None, asyncio.run(recognize(image))
-    else:
-        yield None, path.read_text(encoding="utf-8-sig", errors="replace")
+from library import TYPES, document_pages, plain, chunk_spans
 
 
 def attach(path):
@@ -34,6 +12,19 @@ def attach(path):
         raise ValueError("Choose a local document, PNG or JPEG.")
     if path.stat().st_size > 12_000_000:
         raise ValueError("Choose a file under 12 MB.")
+    if path.suffix.lower() in {".png", ".jpg", ".jpeg"}:
+        import assistant_ai as ai
+        if ai.VISION in ai.models():
+            from PIL import Image, ImageOps
+            import base64, io
+            with Image.open(path) as source:
+                if source.width * source.height > 40_000_000:
+                    raise ValueError("Select an image under 40 megapixels.")
+                image = ImageOps.exif_transpose(source)
+                image.thumbnail((896,896))
+                output = io.BytesIO()
+                image.convert("RGB").save(output,format="JPEG",quality=92)
+                return {"name":filtered(path.name),"image":base64.b64encode(output.getvalue()).decode("ascii")}
     pages = []
     offsets = []
     start = 0
@@ -50,6 +41,12 @@ def attach(path):
 
 
 def passages(encoder, attachment, query):
+    if isinstance(attachment, list):
+        if not 1 <= len(attachment) <= 4:
+            raise ValueError("Attach one to four files.")
+        # Give every file a place in the context, even if one repeats the search term.
+        ranked = [passages(encoder, doc, query) for doc in attachment]
+        return [group[i] for i in range(3) for group in ranked if i < len(group)][:4]
     body = filtered(attachment["body"])
     name = filtered(attachment["name"][:250])
     pages = attachment.get("pages") or [[0,None]]
@@ -81,6 +78,33 @@ def initialize(db):
         id integer primary key autoincrement, title text not null,
         content text not null, style text not null, pinned integer default 0,
         revision integer default 1, updated text default current_timestamp)""")
+    columns = {row[1] for row in db.execute("pragma table_info(conversations)")}
+    with db:
+        if "archived" not in columns:
+            db.execute("alter table conversations add column archived integer not null default 0")
+        if "folder" not in columns:
+            db.execute("alter table conversations add column folder text not null default ''")
+        db.execute("""create table if not exists prompts(
+            id integer primary key autoincrement, title text not null, body text not null)""")
+
+
+def recent(db):
+    return [dict(row) for row in db.execute("""
+        select id,title,pinned from conversations where archived=0
+        order by pinned desc, updated desc, id desc limit 40""")]
+
+
+def record(db, request, reply):
+    """Continue one thread. Never turn retrieved files or tool results into history."""
+    cursor = request["record"]
+    if cursor.get("id") is not None:
+        turns = load(db, cursor["id"])["turns"]
+    else:
+        turns = list(cursor.get("seed", []))
+    turns.append(dict(text=request["text"].strip(), answer=reply["text"], model=reply["model"], variants=reply.get("variants")))
+    saved = save(db, dict(id=cursor.get("id"), revision=cursor.get("revision"),
+                          turns=turns, style=request.get("style", "Standard")))
+    return {key:saved[key] for key in ("id", "revision")}
 
 
 def load(db, chat_id):
@@ -114,6 +138,9 @@ def save(db, p):
     for turn in p["turns"]:
         turns.append({"text": redact(turn["text"]), "answer": redact(turn["answer"]),
                       "model": turn.get("model", "")})
+        if turn.get("variants"):
+            turns[-1]["variants"] = [dict(model=redact(v["model"]),text=redact(v["text"]))
+                                      for v in turn["variants"][:2]]
     if not turns or p["style"] not in STYLES:
         raise ValueError("Save a conversation with at least one answer.")
     content = json.dumps(turns, ensure_ascii=False)
@@ -158,18 +185,33 @@ def export_markdown(item):
 
 def handle(db, p):
     action = p["action"]
+    if action in ("chat_prompts", "chat_prompt_save", "chat_prompt_delete"):
+        with db:
+            if action == "chat_prompt_save":
+                title, body = p["title"].strip(), p["body"].strip()
+                if not 0 < len(title) <= 75 or not 0 < len(body) <= 3000:
+                    raise ValueError("Enter a title and prompt of up to 3,000 characters.")
+                if p.get("id") is None:
+                    db.execute("insert into prompts(title,body) values(?,?)", (title,body))
+                else:
+                    db.execute("update prompts set title=?,body=? where id=?", (title,body,p["id"]))
+            elif action == "chat_prompt_delete":
+                db.execute("delete from prompts where id=?", (p["id"],))
+        return {"items":[dict(row) for row in db.execute("select * from prompts order by id desc")]}
     if action == "chat_attach":
         import tkinter as tk
-        from tkinter.filedialog import askopenfilename
+        from tkinter.filedialog import askopenfilenames
         window = tk.Tk()
         window.withdraw()
         window.attributes("-topmost", True)
         try:
-            path = askopenfilename(parent=window, title="Attach a document to this chat",
+            paths = askopenfilenames(parent=window, title="Attach up to four files",
                                    filetypes=[("Documents and images", "*.txt *.md *.csv *.pdf *.docx *.png *.jpg *.jpeg")])
         finally:
             window.destroy()
-        return attach(path) if path else {}
+        if len(paths) > min(4,p.get("remaining",4)):
+            raise ValueError("Attach up to four files in total.")
+        return {"files":[attach(path) for path in paths]}
     if action == "chat_list":
         return {"items": search(db, p.get("query", ""))}
     if action == "chat_save":
@@ -180,7 +222,14 @@ def handle(db, p):
     if action == "chat_export":
         return {"exported": export_markdown(item)}
     with db:
-        if action == "chat_pin":
+        if action == "chat_folder":
+            folder = " ".join(p["folder"].split())
+            if len(folder) > 50:
+                raise ValueError("Keep folder names to 50 characters.")
+            db.execute("update conversations set folder=? where id=?", (redact(folder), item["id"]))
+        elif action == "chat_archive":
+            db.execute("update conversations set archived=1-archived where id=?", (item["id"],))
+        elif action == "chat_pin":
             db.execute("update conversations set pinned=1-pinned where id=?", (item["id"],))
         elif action == "chat_rename":
             title = redact(p["title"].strip())[:100]

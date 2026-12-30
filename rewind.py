@@ -58,7 +58,7 @@ def read_files(lib, paths):
         if not path.is_file() or path.stat().st_size > 12_000_000:
             raise ValueError(f"Missing or oversized source: {name}. History is unchanged.")
         stamp = fingerprint(path)
-        text = extract(path)
+        text = extract(path, limit=3600)
         if stamp != fingerprint(path) or not text:
             raise ValueError(f"Could not read stable text from {name}. Try again after saving.")
         result[name] = text

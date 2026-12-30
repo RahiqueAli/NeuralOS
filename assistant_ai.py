@@ -14,6 +14,8 @@ from guardrails import filtered, redact
 BASE = Path(__file__).resolve().parent
 AI = BASE / "ai"
 DEFAULT = "qwen2.5:1.5b"
+QUALITY = "qwen3:4b-instruct"
+VISION = "qwen3-vl:4b"
 CODER = "qwen2.5-coder:0.5b"
 _server = None
 _port = None
@@ -26,13 +28,18 @@ def cleanup():
         _server.terminate()
     if _job:
         _job.Close()
+    if _server:
+        try:
+            _server.wait(timeout=2)
+        except subprocess.TimeoutExpired:
+            _server.kill()
     _server = _job = None
 
 
 atexit.register(cleanup)
 
 
-def read_stream(response):
+def read_stream(response, publish=True):
     """Forward filtered prefixes over the worker pipe. Never stream unfiltered tokens."""
     stop = Path(tempfile.gettempdir()) / f"neuralos-{os.getppid()}.cancel"
     text = ""
@@ -48,6 +55,8 @@ def read_stream(response):
             item["message"]["content"] = text
             return item
         # Keep the incomplete word back so partial emails and secrets stay off screen.
+        if not publish:
+            continue
         prefix = text.rsplit(None, 1)[0] if len(text.split()) > 1 else ""
         safe = filtered(prefix)
         if safe and safe != sent:
@@ -57,6 +66,13 @@ def read_stream(response):
 
 
 def request(port, path, payload=None, timeout=None):
+    if payload and payload.get("_hold"):
+        payload = dict(payload)
+        payload.pop("_hold")
+        payload["stream"] = True
+        publish = False
+    else:
+        publish = True
     c = http.client.HTTPConnection("127.0.0.1", port, timeout=timeout or (150 if payload else 2))
     try:
         c.request(
@@ -67,7 +83,7 @@ def request(port, path, payload=None, timeout=None):
         )
         response = c.getresponse()
         if response.status == 200 and payload and payload.get("stream"):
-            return read_stream(response)
+            return read_stream(response, publish)
         result = json.loads(response.read())
         if response.status != 200 or "error" in result:
             raise ValueError(result.get("error", "Ollama could not answer."))
@@ -133,7 +149,7 @@ def start():
             if _server.poll() is not None:
                 break
             try:
-                if any(m["name"] == DEFAULT for m in request(_port, "tags")["models"]):
+                if any(m["name"] in models() for m in request(_port, "tags")["models"]):
                     return _port
             except (OSError, ValueError, http.client.HTTPException):
                 pass
@@ -150,7 +166,7 @@ def models():
     if not (AI / "ollama.exe").is_file():
         return []
     root = AI / "models/manifests/registry.ollama.ai/library"
-    return [name for name in (DEFAULT, CODER) if (root / name.replace(":", "/")).is_file()]
+    return [name for name in (QUALITY, DEFAULT, CODER, VISION) if (root / name.replace(":", "/")).is_file()]
 
 
 def ollama(path, payload, timeout=None):

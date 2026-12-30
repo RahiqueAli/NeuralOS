@@ -2,7 +2,7 @@ import React, { useEffect, useState } from "react";
 import Markdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import {
-  Check,
+  Archive, ArchiveRestore, Check, Folder,
   Copy,
   Download,
   PenLine,
@@ -88,11 +88,16 @@ export function Conversations({ call, busy, openChat, onDelete, notify }) {
   const [query, write] = useState("");
   const [editing, edit] = useState(null);
   const [removing, remove] = useState(null);
+  const [tab, setTab] = useState("All");
+  const [folder,setFolder] = useState("");
+  const [moving,move] = useState(null);
   const [searched, setSearched] = useState("");
   async function refresh(action = "chat_list", args = {}, search = searched) {
     const result = await call(action, { query: search, ...args });
     if (!result) return;
     setItems(result.items);
+    if (!result.items.some(i=>i.folder===folder)) setFolder("");
+    move(null);
     setSearched(search);
     edit(null);
     remove(null);
@@ -105,13 +110,22 @@ export function Conversations({ call, busy, openChat, onDelete, notify }) {
     const result = await call("chat_export", { id }, "Choose where to save");
     if (result?.exported) notify("Markdown exported");
   }
+  const folders = [...new Set(items.map(i=>i.folder).filter(Boolean))].sort();
+  const visible = items.filter(i=>(!folder || i.folder===folder) && (tab==="Archived" ? i.archived : !i.archived && (tab!=="Pinned" || i.pinned)));
+  function day(item) {
+    if (!item) return "";
+    if (item.pinned && !item.archived) return "Pinned";
+    const when = new Date(item.updated.replace(" ","T")+"Z");
+    const start = new Date(); start.setHours(0,0,0,0);
+    if(when>=start) return "Today";
+    start.setDate(start.getDate()-1);
+    if(when>=start) return "Yesterday";
+    return when.toLocaleDateString(undefined,{month:"long",year:"numeric"});
+  }
   return (
     <div className="saved-chats">
-      <h2>Saved chats</h2>
-      <p>
-        Saved on this computer. Open a conversation to continue it or start a
-        branch.
-      </p>
+      <h2>History</h2>
+      <p>Your conversations are saved on this PC. Use Temporary for a chat that stays out of history.</p>
       <form
         className="search"
         onSubmit={(event) => {
@@ -130,14 +144,22 @@ export function Conversations({ call, busy, openChat, onDelete, notify }) {
           Search
         </button>
       </form>
-      {!items.length && !busy && (
+      <div className="history-tabs">{["All","Pinned","Archived"].map(label=>
+        <button key={label} aria-pressed={tab===label} onClick={()=>setTab(label)}>{label}</button>)}</div>
+      {folders.length>0 && <select className="folder-filter" aria-label="Filter by folder" value={folder} onChange={e=>setFolder(e.target.value)}>
+        <option value="">All folders</option>{folders.map(f=><option key={f}>{f}</option>)}
+      </select>}
+      <datalist id="chat-folders">{folders.map(f=><option key={f} value={f}/>)}</datalist>
+      {!visible.length && !busy && (
         <div className="group">
           {searched
             ? "No matching chats."
-            : "Choose Save chat after a typed answer to keep it here."}
+            : tab==="All" ? "Start a chat and your replies will appear here." : "No "+tab.toLowerCase()+" chats yet."}
         </div>
       )}
-      {items.map((item) => (
+      {visible.map((item,index) => (
+        <React.Fragment key={item.id}>
+        {day(item)!==day(visible[index-1]) && <h4>{day(item)}</h4>}
         <article className="group" key={item.id}>
           {editing?.id === item.id ? (
             <form
@@ -187,11 +209,17 @@ export function Conversations({ call, busy, openChat, onDelete, notify }) {
           )}
           <div className="turn-tools">
             <small className="grow">
+              {item.folder && item.folder+" · "}
               {item.count} {item.count === 1 ? "reply" : "replies"} ·{" "}
               {item.style} ·{" "}
               {new Date(item.updated.replace(" ", "T") + "Z").toLocaleString()}
             </small>
-            {removing === item.id ? (
+            {moving?.id===item.id ? <form className="row" onSubmit={e=>{e.preventDefault();refresh("chat_folder",moving)}}>
+              <input autoFocus list="chat-folders" placeholder="Folder name" aria-label="Folder name" maxLength={50}
+                value={moving.folder} onChange={e=>move({...moving,folder:e.target.value})}/>
+              <button disabled={busy} className="primary">{moving.folder.trim()?"Move":"Remove from folder"}</button>
+              <button type="button" onClick={()=>move(null)}>Cancel</button>
+            </form> : removing === item.id ? (
               <>
                 <button
                   disabled={busy}
@@ -221,6 +249,10 @@ export function Conversations({ call, busy, openChat, onDelete, notify }) {
                   <Download />
                   Markdown
                 </button>
+                <button disabled={busy} onClick={()=>move({id:item.id,folder:item.folder})}><Folder/>Folder</button>
+                <button disabled={busy} onClick={()=>refresh("chat_archive",{id:item.id})}>
+                  {item.archived ? <ArchiveRestore/> : <Archive/>}{item.archived?"Restore":"Archive"}
+                </button>
                 <button disabled={busy} onClick={() => remove(item.id)}>
                   <Trash2 />
                   Delete
@@ -228,7 +260,7 @@ export function Conversations({ call, busy, openChat, onDelete, notify }) {
               </>
             )}
           </div>
-        </article>
+        </article></React.Fragment>
       ))}
     </div>
   );

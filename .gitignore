@@ -5,10 +5,19 @@ src-tauri/target/
 src-tauri/gen/
 *.pyc
 NeuralOS.exe
+NeuralOS 0.6.exe
+NeuralOS 0.7.exe
+NeuralOS 0.8.exe
 runtime/
 ai/
 .ruff_cache/
 .build/
+*.p12
+*.jks
+*.keystore
+*.apk
+neuralos-07.png
+neuralos-08.png
 NeuralOS Rewind.exe
 NeuralOS Second Brain.exe
 NeuralOS Mira.exe

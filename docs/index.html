@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0c0c16">
+<meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src https:; object-src 'none'; base-uri 'none'; form-action 'none'">
+<title>NeuralOS · Pocket</title>
+<link rel="stylesheet" href="style.css">
+<script src="app.js" defer></script>
+<body>
+<header>
+<button id="history" aria-label="Chat history"><svg viewBox="0 0 24 24"><path d="M3 6h18M3 12h13M3 18h9"/></svg></button>
+<b>Neural<span>OS</span></b>
+<button id="fresh" aria-label="New chat">＋</button>
+<button id="settings" aria-label="Settings"><svg viewBox="0 0 24 24"><path d="M3 8h5m4 0h9M3 16h9m4 0h5"/><circle cx="10" cy="8" r="2"/><circle cx="14" cy="16" r="2"/></svg></button>
+</header>
+<main>
+<section id="welcome">
+<div class="orb"><i></i><i></i><i></i></div>
+<h1>What’s on your mind?</h1>
+<p id="hint">Explore Wikipedia, calculate or search your notes.</p>
+<div id="ideas">
+<button data-query="What is a neural network?"><em>◎</em> Explore a topic <small>Neural networks</small></button>
+<button data-query="(480 + 120) * 0.85"><em>∑</em> Calculate <small>Apply a 15% discount</small></button>
+<button id="notes"><em>▤</em> Find a passage <small>Paste your notes</small></button>
+<button data-query="Weather in Kolkata"><em>☼</em> Live weather <small>Kolkata, India</small></button>
+</div>
+</section>
+<section id="messages" aria-live="polite"></section>
+</main>
+<footer>
+<div class="tools"><button id="mode">◉ Smart tools</button><button id="temporary" aria-pressed="false">Temporary</button></div>
+<form id="composer"><textarea id="query" rows="1" maxlength="6000" placeholder="Ask NeuralOS…" aria-label="Message"></textarea><button aria-label="Send" id="send">↑</button></form>
+<small id="notice">Online questions go to Wikipedia or Open-Meteo.</small>
+</footer>
+<dialog id="drawer"><button class="close" aria-label="Close">×</button><h2>Chat history</h2><input id="search" placeholder="Search conversations" aria-label="Search conversations"><div id="list"></div><button id="clear">Clear all chats</button></dialog>
+<dialog id="prefs"><button class="close" aria-label="Close">×</button><h2>Answer mode</h2>
+<label>Mode<select id="provider"><option value="tools">Smart tools</option><option value="notes">My notes · offline</option><option value="ai">AI server</option></select></label>
+<div id="document"><label>Notes<textarea id="passage" maxlength="150000" rows="7" placeholder="Paste your text here"></textarea></label><p>Notes stay in memory until you reload. Matching excerpts can appear in saved chats.</p></div>
+<div id="remote"><p>Use a trusted OpenAI-compatible HTTPS endpoint that allows browser requests. Your last eight messages are sent to it. The key stays in memory.</p>
+<label>Chat completions URL<input type="url" id="endpoint" placeholder="https://example.org/v1/chat/completions"></label>
+<label>Model<input id="model" placeholder="Model ID"></label><label>API key (optional)<input type="password" autocomplete="off" id="key"></label></div>
+<p id="info">Math and device time work offline. Topic and weather searches use public services. Chats are stored on this device unless Temporary is on.</p>
+<button id="save">Apply</button></dialog>
+</body></html>

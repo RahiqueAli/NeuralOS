@@ -42,7 +42,7 @@ import {
   X,
   Zap,
 } from "lucide-react";
-import { Orb } from "./Orb";
+import { Palette, Telescope, Columns2, Layers, SquarePen, ArrowUpRight } from "lucide-react";
 import "./style.css";
 import { Rewind } from "./Rewind";
 import { MapView } from "./MapView";
@@ -53,9 +53,18 @@ import { Network } from "lucide-react";
 import { Bookmark, BookOpen, GitBranch, RotateCcw, Ghost, Square, Paperclip } from "lucide-react";
 import { Conversations, CopyText, FormattedReply } from "./Conversations";
 
+import { Library, Pin, Globe, Lightbulb, Code2, FilePenLine } from "lucide-react";
+import { Prompts, Listen, examples as starters } from "./Studio";
+import "./glass.css";
+import { Create, Research, Desktop, Learn, Corrections } from "./Workspace";
+
 const nav = {
   Assistant: MessageSquare,
-  "Saved chats": BookOpen,
+  Create: Palette,
+  Research: Telescope,
+  "Desktop & sync": Monitor,
+  History: History,
+  Prompts: Library,
   "Model Lab": Cpu,
   College: GraduationCap,
   "Second Brain": Network,
@@ -73,19 +82,14 @@ const examples = [
   "Run Project brief",
 ];
 function Mark() {
-  return (
-    <svg className="mark" viewBox="0 0 36 36" aria-hidden="true">
-      {Array.from({ length: 12 }, (_, i) => (
-        <path
-          key={i}
-          transform={"rotate(" + i * 30 + " 18 18)"}
-          stroke="currentColor"
-          strokeWidth="3.4"
-          d="M18 1V14"
-        />
-      ))}
-    </svg>
-  );
+  const id = React.useId();
+  return <svg className="mark" viewBox="0 0 64 64" aria-hidden="true">
+    <defs><linearGradient id={id} x1="0" y1="0" x2="1" y2=".8">
+      <stop stopColor="#66cbff"/><stop offset=".5" stopColor="#4b76ee"/><stop offset="1" stopColor="#7958d9"/>
+    </linearGradient></defs>
+    {[0,1,2,3].map(i=><path key={i} d="M 6 31 C 16 31 23 5 33 5 C 43 5 48 31 58 31"
+      transform={"translate(0 "+i*8.3+")"} stroke={"url(#"+id+")"} fill="none" strokeLinecap="round" strokeWidth="5.3"/>)}
+  </svg>;
 }
 function Icon({ label, children, ...props }) {
   return (
@@ -133,14 +137,18 @@ function Response({ r, reveal, apply }) {
   return (
     <div className="response">
       <strong>{r.title}</strong>
-      {r.chat ? <FormattedReply text={r.text}/> : <div className="prose">{r.text}</div>}
+      {r.notice && <p className="reply-notice" role="status"><CircleAlert size={16}/>{r.notice}</p>}
+      {r.variants ? <div className="variants">{r.variants.map(answer=><section key={answer.model}>
+        <div className="variant-heading"><b>{answer.model}</b><CopyText text={answer.text}/></div>
+        <Response r={{...answer,chat:true}}/>
+      </section>)}</div> : r.chat ? <FormattedReply text={r.text}/> : <div className="prose">{r.text}</div>}
       {r.webSources?.length > 0 && <details className="chat-sources" open>
         <summary>Web sources</summary>{r.webSources.map((s,i)=><blockquote key={i}>
-          <strong>[{i+1}] {s.title}</strong><small>{s.url}</small><p>{s.quote}</p>
+          <strong>[{i+1}] {s.title}</strong><small>{s.published && s.published+" · "}{s.url}</small><CopyText text={s.url} label="Copy link"/><p>{s.quote}</p>
         </blockquote>)}</details>}
-      {r.sources?.length > 0 && <details className="chat-sources">
-        <summary>{r.sources[0].name} · {r.sources.length} excerpts</summary>
-        {r.sources.map(({start,quote,page},index)=><blockquote key={start}>
+      {r.sources?.length > 0 && <details className="chat-sources" open={r.unverified}>
+        <summary>{r.sources.length} source excerpts</summary>
+        {r.sources.map(({start,quote,page,name},index)=><blockquote key={index}><b>{name}</b>
           <small>[{index+1}] {page ? "Page " + page + " · " : ""}Characters {start+1}–{start+quote.length} in filtered text</small>
           <p>{quote}</p>
         </blockquote>)}
@@ -205,13 +213,21 @@ function App() {
     [busy, loading] = useState("Starting local engine"),
     [error, warn] = useState(""),
     [toast, notify] = useState("");
+  const [launch, setLaunch] = useState(false);
   const [draft, type] = useState(""),
     [thread, setThread] = useState([]),
     [modal, edit] = useState(null),
     [collapsed, collapse] = useState(false);
   const [style, setStyle] = useState("Standard");
   const [temporary, setTemporary] = useState(false);
-  const [web, setWeb] = useState(localStorage.webSearch !== "off");
+  const [web, setWeb] = useState(localStorage.webSearch || "auto");
+  const [workspace,setWorkspace] = useState(localStorage.workspaceOpen==="true");
+  const [menu,setMenu] = useState("");
+  const [check,setCheck] = useState(false);
+  const [compare,setCompare] = useState("");
+  const [templates,setTemplates] = useState([]);
+  const [beforeFiles,restoreDraft] = useState("");
+  const [cursorIndex,highlight] = useState(0);
   const [saved, setSaved] = useState(null);
   const [branches, setBranches] = useState([]);
   const [pending, setPending] = useState(null);
@@ -310,13 +326,19 @@ function App() {
     }
   }, [toast]);
   useEffect(() => {
-    end.current?.scrollIntoView({ behavior: "smooth" });
+    const panel=end.current?.closest(".messages");
+    panel?.scrollTo({top:panel.scrollHeight,behavior:"smooth"});
   }, [thread, page]);
   useEffect(() => {
-    if (pending) end.current?.scrollIntoView({block: "nearest"});
+    const panel=end.current?.closest(".messages");
+    if (pending && panel) panel.scrollTop=panel.scrollHeight;
   }, [pending]);
   function go(name, labPrompt = "") {
     if (busy) return;
+    window.speechSynthesis?.cancel();
+    setLaunch(false);
+    setMenu("");
+    restoreDraft("");
     if (name === "Model Lab") setLabDraft(labPrompt);
     setSeed("");
     setPinId(null);
@@ -339,6 +361,7 @@ function App() {
   }
   function resetChat() {
     attach(null);
+    setCompare("");
     setThread([]);
     setSaved(null);
     setBranches([]);
@@ -352,32 +375,35 @@ function App() {
     }
   }
   function rememberView() {
-    setBranches(old => [...old, {thread, draft, saved, temporary, style, attachment}]);
+    setBranches(old => [...old, {thread, draft, saved, temporary, style, attachment, compare}]);
   }
   function backToOriginal() {
     const prior = branches.at(-1);
     setBranches(old => old.slice(0,-1));
     setThread(prior.thread);
     attach(prior.attachment);
+    setCompare(prior.compare || "");
     setTemporary(prior.temporary);
     setSaved(prior.saved);
     setStyle(prior.style);
     focus(prior.draft);
   }
   function openChat(data) {
-    if (thread.length || draft) rememberView();
+    if (!temporary && (thread.length || draft) && saved?.id !== data.id) rememberView();
+    if (temporary) setBranches([]);
     attach(null);
+    setCompare("");
     setTemporary(false);
     setSaved({id:data.id, revision:data.revision});
     setStyle(data.style);
-    setThread(data.turns.map(({text, answer, model}) =>
-      ({text, r:{chat:true, text:answer, model}})));
+    setThread(data.turns.map(({text, answer, model, variants}) =>
+      ({text, r:{chat:true, text:answer, model, variants}})));
     focus();
   }
   async function saveChat(copy=false) {
     if (temporary) return;
     const turns = thread.filter(t=>t.r.chat).map(({text,r}) =>
-      ({text, answer:r.text, model:r.model}));
+      ({text, answer:r.text, model:r.model,variants:r.variants}));
     const result = await call("chat_save", {...(copy ? {} : saved), turns, style}, "Saving chat");
     if (result) {
       setSaved({id:result.id, revision:result.revision});
@@ -390,13 +416,19 @@ function App() {
     setSaved(null);
     setThread(prefix);
     focus(mode === "edit" ? turn.text : "");
-    if (mode === "retry") send(turn.text, "command", {text:turn.text, replyOnly:true}, prefix);
+    if (mode === "retry") send(turn.text, "command", {text:turn.text, replyOnly:true}, prefix, null);
   }
   useEffect(() => {
     const shortcut = (e) => {
       if (e.key === "Escape") {
+        setLaunch(false);
+        setMenu("");
         edit(null);
         review(null);
+      }
+      if (e.ctrlKey && e.key === "h" && !busy) {
+        e.preventDefault();
+        go("History");
       }
       if (e.ctrlKey && e.key === "k" && !busy) {
         e.preventDefault();
@@ -419,7 +451,7 @@ function App() {
     return turns.filter(turn => turn.r.chat).slice(-3)
       .map(turn => [turn.text, turn.r.text]);
   }
-  async function send(text = draft, action = "command", args = { text }, context=thread) {
+  async function send(text = draft, action = "command", args = { text }, context=thread, cursor=saved) {
     if (!text.trim() || busy) return;
     go("Assistant");
     type("");
@@ -436,9 +468,12 @@ function App() {
       args = {
         ...args,
         history: recentChat(context),
+        record: temporary ? null : cursor || {seed:context.filter(t=>t.r.chat).map(({text,r})=>({text,answer:r.text,model:r.model,variants:r.variants}))},
         attachment,
         private: temporary,
-        web: web && !temporary && !attachment,
+        compare,
+        check:check && !attachment && !compare,
+        web: temporary || attachment || compare ? false : web==="auto" ? "auto" : web==="on",
         style,
         stream: !!updates,
       };
@@ -454,6 +489,8 @@ function App() {
       setPending(null);
     }
     if (r) {
+      if (r.saved) setSaved(r.saved);
+      if (r.historyError) { setSaved(null); warn(r.historyError); }
       setThread((old) => [...old, { text, r }]);
       found(null);
       filter("");
@@ -542,21 +579,70 @@ function App() {
     return () => clearInterval(timer);
   }, [busy]);
   const hero = !thread.length && !pending;
+  const available = state.lab?.models || [];
+  const fileCount = attachment?.length || 0;
+  const options = menu==="prompts" ? [...templates,...starters.map(([title,body])=>({title,body}))]
+    : menu==="files" ? state.files.map(path=>({title:path,path})) : [];
+  const choices = options.filter(o=>o.title.toLowerCase().includes(draft.slice(1).toLowerCase())).slice(0,7);
+  function typeDraft(value) {
+    type(value);
+    highlight(0);
+    if(value.startsWith("/") && !value.includes("\n")){
+      if(menu!=="prompts") call("chat_prompts").then(data=>setTemplates(data?.items||[]));
+      setMenu("prompts");
+    } else if(value.startsWith("@") && !temporary && !value.includes("\n"))setMenu("files");
+    else setMenu("");
+  }
+  function addFiles(files){
+    if(!files?.length)return;
+    if(fileCount+files.length>4){warn("Attach up to four files.");return}
+    if(files.some(f=>f.image))setCompare("");
+    attach([...(attachment||[]),...files]);
+  }
+  async function useChoice(item){
+    if(!item)return;
+    setMenu("");
+    if(item.path){
+      if(fileCount>=4){warn("Attach up to four files.");return}
+      const file=await call("chat_context",{path:item.path},"Reading file");
+      if(file){addFiles([file]);focus(beforeFiles);restoreDraft("")}
+    } else focus(item.body);
+  }
   const composer = (
     <div className="compose">
-      {attachment && <div className="attached">
-        <FileText/><span className="grow">{attachment.name} · {attachment.body.length} characters · Session only</span>
-        <Icon label="Remove attachment" disabled={!!busy} onClick={()=>attach(null)}><X/></Icon>
+      {attachment && <div className="file-list">{attachment.map((doc,index)=><div key={index} className="attached">
+        {doc.image?<img src={"data:image/jpeg;base64,"+doc.image} alt=""/>:<FileText/>}<span title={doc.name}>{doc.name}</span>
+        <Icon label={"Remove "+doc.name} disabled={!!busy} onClick={()=>attach(fileCount===1 ? null : attachment.filter((_,i)=>i!==index))}><X/></Icon>
+      </div>)}</div>}
+      {compare && <div className="compare-bar"><Columns2/>Compare with
+        <select aria-label="Second model" disabled={!!busy} value={compare} onChange={e=>setCompare(e.target.value)}>
+          {available.filter(m=>m!==state.model).map(m=><option key={m}>{m}</option>)}
+        </select><small>Web and memory off</small><div className="grow"/>
+        <Icon label="End comparison" onClick={()=>setCompare("")}><X/></Icon>
+      </div>}
+      {["prompts","files"].includes(menu) && <div className="picker">
+        <h4>{menu==="prompts"?"Insert a prompt":"Attach from Files"}</h4>
+        {choices.map((item,i)=><button className={cursorIndex===i?"chosen":""} key={i}
+          onMouseDown={e=>e.preventDefault()} onClick={()=>useChoice(item)}>{item.title}</button>)}
+        {!choices.length && <small>No matches. Press Escape to keep typing.</small>}
       </div>}
       <textarea
         aria-label="Command"
         maxLength="3000"
-        placeholder={temporary ? "Ask a private question…" : "Ask anything or give a command…"}
+        placeholder={attachment ? "Ask about your files…" : temporary ? "Ask a private question…" : compare ? "Ask both models…" : web==="on" ? "Search the public web…" : "Ask anything, or type / for prompts…"}
         value={draft}
         readOnly={!!busy}
         ref={input}
-        onChange={(e) => type(e.target.value)}
+        onChange={(e) => {if(!draft.startsWith("@"))restoreDraft("");typeDraft(e.target.value)}}
+        onBlur={()=>{if(menu==="prompts"||menu==="files")setMenu("")}}
         onKeyDown={(e) => {
+          if(e.key==="Escape" && menu==="files" && beforeFiles){type(beforeFiles);restoreDraft("")}
+          if(choices.length && !e.nativeEvent.isComposing && !e.shiftKey){
+            if(e.key==="ArrowUp" || e.key==="ArrowDown"){
+              e.preventDefault();highlight((cursorIndex+(e.key==="ArrowUp"?-1:1)+choices.length)%choices.length);return;
+            }
+            if(e.key==="Enter" || e.key==="Tab"){e.preventDefault();useChoice(choices[cursorIndex]);return}
+          }
           if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
             e.preventDefault();
             send();
@@ -564,41 +650,30 @@ function App() {
         }}
       />
       <div className="tools">
-        <Icon label="Attach a document to this chat" disabled={!!busy} onClick={async()=>{
-          const file = await call("chat_attach", {}, "Choose a document");
-          if (file?.body) attach(file);
-        }}><Paperclip/></Icon>
-        {!temporary && <>
-        <Icon
-          label="Choose a folder to index"
-          disabled={!!busy}
-          onClick={() => scan("choose")}
-        >
-          <Plus />
-        </Icon>
-        <Icon
-          label="Read screen text"
-          disabled={!!busy}
-          onClick={() => review({})}
-        >
-          <ScanText />
-        </Icon>
-        <i />
-        </>}
-        <button
-          className="model"
-          title="Select local model"
-          onClick={() => go("Settings")}
-        >
-          <Cpu />
-          {state.model || "Local commands"}
-          <ChevronDown />
-        </button>
+        <div className="more" onBlur={e=>{if(!e.currentTarget.contains(e.relatedTarget))setMenu(prev=>prev==="add"?"":prev)}}>
+          <Icon label="Add files or tools" aria-expanded={menu==="add"} disabled={!!busy} onClick={()=>setMenu(menu==="add"?"":"add")}><Plus/></Icon>
+          {menu==="add" && <div className="quick-menu">
+            <button disabled={fileCount>=4} onClick={async()=>{setMenu("");const data=await call("chat_attach",{remaining:4-fileCount},"Choose documents");addFiles(data?.files)}}><Paperclip/>Attach files</button>
+            {!temporary && <>
+              <button disabled={fileCount>=4} onClick={()=>{input.current?.focus();restoreDraft(draft);typeDraft("@")}}><Files/>From my index</button>
+              <button onClick={()=>{setMenu("");scan("choose")}}><FolderOpen/>Index a folder</button>
+              <button onClick={()=>{setMenu("");review({})}}><ScanText/>Read screen</button>
+              {!attachment && <button onClick={()=>go("Model Lab",draft)}><Blocks/>Model Lab</button>}
+            </>}
+            <button onClick={()=>go("Prompts")}><Library/>Prompt library</button>
+          </div>}
+        </div>
+        {!temporary && !attachment && !compare && <label className="mode-select" title="Auto searches public sources for current questions. Web on searches all general questions. Off keeps questions on this PC.">
+          <Globe/><select aria-label="Web search" disabled={!!busy} value={web} onChange={e=>{setWeb(e.target.value);localStorage.webSearch=e.target.value}}>
+            <option value="auto">Web auto</option><option value="on">Web on</option><option value="off">Web off</option>
+          </select><ChevronDown/>
+        </label>}
+        <label className="mode-select"><select aria-label="Answer style" value={style} disabled={!!busy}
+           onChange={e=>setStyle(e.target.value)}>
+          {["Standard","Brief","Tutor","Developer","Detailed"].map(s=><option key={s}>{s}</option>)}
+        </select><ChevronDown/></label>
+        {!attachment&&!compare&&web!=="on"&&<button className="review-mode" aria-label="Review answer" aria-pressed={check} disabled={!!busy} title="Review ordinary answers in a second pass" onClick={()=>setCheck(!check)}><ShieldCheck/><span>Review</span></button>}
         <div className="grow" />
-        {draft.trim() && !temporary && !attachment && <Icon label="Review this prompt in Model Lab"
-          disabled={!!busy} onClick={() => go("Model Lab", draft)}>
-          <Blocks />
-        </Icon>}
         <Icon
           label={busy.startsWith("Listening") ? "Stop listening" : "Dictate a command, then review and send"}
           disabled={!!busy && !busy.startsWith("Listening")}
@@ -606,7 +681,7 @@ function App() {
         >
           {busy.startsWith("Listening") ? <AudioLines /> : <Mic />}
         </Icon>
-        {pending?.partial ? <button className="send" title="Stop generating" aria-label="Stop generating"
+        {pending ? <button className="send" title="Stop generating" aria-label="Stop generating"
           onClick={()=>window.__TAURI__.core.invoke("request",{payload:{action:"stop_reply"}})
             .catch(error=>warn(String(error)))}><Square/></button> : <button
           className="send"
@@ -623,47 +698,36 @@ function App() {
     <div className={"app " + (collapsed ? "collapse" : "")}>
       <aside>
         <div className="brand">
-          <Mark />
-          NeuralOS <small className="version">0.5</small>
+          <Mark />NeuralOS<div className="grow"/><Icon label="Collapse sidebar" onClick={()=>collapse(true)}><PanelLeft/></Icon>
         </div>
-        <button className="new" onClick={fresh}>
-          <Plus />
-          New session<kbd aria-hidden="true">Ctrl N</kbd>
+        <button className="new" onClick={fresh} disabled={!!busy}>
+          <SquarePen />New chat<kbd aria-hidden="true">Ctrl N</kbd>
         </button>
         <nav>
-          {Object.entries(nav).map(([name, I]) => (
-            <button
-              className={page === name ? "active" : ""}
-              key={name}
-              onClick={() => go(name)}
-            >
-              <I />
-              {name}
+          {["Assistant","History","Create","Prompts","Files"].map(name=>{
+            const I=nav[name];return <button className={page===name ? "active":""} key={name} onClick={()=>go(name)}>
+              <I/>{name}{name==="History"&&<kbd aria-hidden="true">Ctrl H</kbd>}
             </button>
-          ))}
-        </nav>
-        <div className="pinned">
-          <h4>Quick launch</h4>
-          {state.flows.slice(0, 4).map((f) => (
-            <button
-              key={f.name}
-              onClick={() => send("Run " + f.name)}
-              title={f.name}
-            >
-              <Zap />
-              <span>{f.name}</span>
-            </button>
-          ))}
-          <button
-            onClick={() => {
-              go("Workflows");
-              edit({});
-            }}
-          >
-            <Plus />
-            Add workflow
+          })}
+          <button aria-expanded={workspace} onClick={()=>{setWorkspace(!workspace);localStorage.workspaceOpen=String(!workspace)}}>
+            <Layers/>Workspace<div className="grow"/>{workspace?<ChevronDown/>:<ChevronRight/>}
           </button>
-        </div>
+          {workspace && <div className="workspace-tools">{["Research","Model Lab","College","Second Brain","Rewind","Workflows","Memory","Desktop & sync"].map(name=>{
+            const I=nav[name];return <button className={page===name?"active":""} key={name} onClick={()=>go(name)}><I/>{name}</button>
+          })}</div>}
+        </nav>
+        {!temporary && <div className="recent">
+          {[true,false].map(pin=>{
+            const items=(state.recent||[]).filter(i=>!!i.pinned===pin);
+            if(pin&&!items.length)return null;
+            return <React.Fragment key={String(pin)}><h4>{pin?"Pinned":"Recent chats"}</h4>
+              {!items.length && !pin && !state.recent?.length && <small>New conversations appear here.</small>}
+              {items.map(item=><button key={item.id} title={item.title} disabled={!!busy} className={saved?.id===item.id && page==="Assistant"?"active":""}
+                onClick={async()=>{const data=await call("chat_open",{id:item.id});if(data)openChat(data)}}>
+                {pin && <Pin/>}<span>{item.title}</span>
+              </button>)}</React.Fragment>
+          })}
+        </div>}
         <div className="grow" />
         <button
           className={page === "Settings" ? "active" : ""}
@@ -672,23 +736,19 @@ function App() {
           <Settings />
           Settings
         </button>
-        <div className="machine">
-          <span>
-            <Monitor />
-          </span>
-          <div>
-            <b>This computer</b>
-            <small>{state.files.length} files indexed</small>
-          </div>
-        </div>
       </aside>
       <main>
         <header>
-          <Icon label="Toggle sidebar" onClick={() => collapse(!collapsed)}>
-            <PanelLeft />
-          </Icon>
-          <i />
-          {page}
+          {collapsed && <Icon label="Toggle sidebar" onClick={()=>collapse(false)}><PanelLeft/></Icon>}
+          {page==="Assistant" ? <label className="model-picker">
+            <select aria-label="Chat model" value={state.model||""} disabled={!!busy}
+              onChange={e=>{setCompare("");call("model",{model:e.target.value})}}>
+              {(state.lab?.models||[]).map(m=><option value={m} key={m}>{m==="qwen3-vl:4b"?"Qwen3 VL 4B":m==="qwen3:4b-instruct"?"Qwen3 4B":m==="qwen2.5:1.5b"?"Qwen2.5 1.5B":m}</option>)}
+              <option value="">Local commands</option>
+            </select><ChevronDown/>
+          </label> : page}
+          {page==="Assistant" && available.length>1 && state.model && !attachment?.some(f=>f.image) && <Icon label="Compare models" aria-pressed={!!compare} disabled={!!busy}
+            onClick={()=>setCompare(compare?"":available.find(m=>m!==state.model))}><Columns2/></Icon>}
           <div className="grow" />
           {busy && (
             <span className="busy">
@@ -701,7 +761,7 @@ function App() {
               {busy.startsWith("Listening") && level !== null &&
                 <meter aria-label="Microphone input" style={{width: 55}} max="100" value={level} />}
               {busy.startsWith("Listening") && level === null ? "Starting mic…" : busy === "Thinking" && elapsed > 1
-                ? "Working locally · " + elapsed + "s"
+                ? "Thinking · " + elapsed + "s"
                 : busy}
             </span>
           )}
@@ -715,6 +775,18 @@ function App() {
               {wake === "starting" ? "Starting" : "Listening"}
             </button>
           )}
+          {page==="Assistant" && hero && <button className="temp-mode" aria-pressed={temporary} disabled={!!busy}
+            title="Keep this chat out of history and memory" onClick={()=>setTemporary(!temporary)}><Ghost/>Temporary</button>}
+          {!temporary && <div className="quick" onBlur={event=>{
+            if(!event.currentTarget.contains(event.relatedTarget))setLaunch(false);
+          }}>
+            <Icon label="Quick launch" disabled={!!busy} aria-expanded={launch} onClick={()=>setLaunch(!launch)}><Zap/></Icon>
+            {launch && <div className="quick-menu">
+              <h4>Quick launch</h4>
+              {state.flows.slice(0,4).map(f=><button key={f.name} onClick={()=>send("Run "+f.name)}><Play/>{f.name}</button>)}
+              <button onClick={()=>{go("Workflows");edit({})}}><Plus/>Add workflow</button>
+            </div>}
+          </div>}
           <Icon
             label={dark ? "Light mode" : "Dark mode"}
             onClick={() => theme(!dark)}
@@ -729,10 +801,6 @@ function App() {
           >
             <ArrowDownToLine />
           </Icon>
-          <button className="status" onClick={() => go("Settings")}>
-            <em />
-            {page === "Assistant" && web && !temporary && !attachment ? "Web enabled" : page === "Model Lab" && state.lab?.cloud ? "Cloud by approval" : "Local mode"}
-          </button>
         </header>
         {error && (
           <div className="alert" role="alert">
@@ -756,12 +824,9 @@ function App() {
             <section className={"assistant " + (hero ? "hero" : "chat")}>
               {hero ? (
                 <>
-                  <Orb busy={!!busy} />
-                  <h1>
-                    {busy === "Thinking" && elapsed > 4
-                      ? "Working on your request…"
-                        : "How can I help today?"}
-                  </h1>
+                  <div className="welcome"><Mark/>
+                    <h1>{temporary?"Temporary chat":compare?"Compare answers":"How can I help?"}</h1>
+                  </div>
                 </>
               ) : (
                 <div className="messages">
@@ -782,10 +847,12 @@ function App() {
                           />
                         </div>
                         {r.chat && <div className="turn-tools">
-                          <CopyText text={r.text} label="Copy reply"/>
+                          <CopyText text={r.text} label="Copy reply"/><Listen text={r.text} notify={notify}/>
                           <button disabled={!!busy} onClick={()=>fork(thread[i],"retry")}><RotateCcw/>Retry</button>
                           <button disabled={!!busy} onClick={()=>fork(thread[i],"edit")}><PenLine/>Edit prompt</button>
                           <button disabled={!!busy} onClick={()=>fork(thread[i],"branch")}><GitBranch/>Branch</button>
+                          {!temporary && !r.sources && !r.webSources && !r.variants && !r.unverified && !attachment && !["Calculator","Device clock"].includes(r.model) &&
+                            <Learn question={text} answer={r.text} call={call} busy={busy} notify={notify}/>}
                           <small>{r.model}</small>
                         </div>}
                         {r.chat && !temporary && (
@@ -840,7 +907,7 @@ function App() {
                       <div className="question">{pending.text}</div>
                       <div className="answer">
                         <Mark/>
-                        <div className="response prose">{pending.partial || "Thinking…"}</div>
+                        <div className="response prose">{pending.partial || (compare?"Comparing answers…":"Thinking…")}</div>
                       </div>
                     </div>}
                     <div ref={end} />
@@ -848,71 +915,31 @@ function App() {
                 </div>
               )}
               <div className="box">
-                <div className="chat-options">
-                  {!temporary && !attachment && <button aria-pressed={web} disabled={!!busy}
-                    title="Send the current question to public web search" onClick={()=>{
-                      setWeb(!web); localStorage.webSearch = web ? "off" : "on";
-                    }}><Search/>Web {web ? "on" : "off"}</button>}
-                  <select aria-label="Answer style" value={style} disabled={!!busy}
-                    onChange={e=>setStyle(e.target.value)}>
-                    {["Standard","Brief","Tutor","Developer","Detailed"].map(s=><option key={s}>{s}</option>)}
-                  </select>
+                {(branches.length>0 || !hero) && <div className="chat-options">
                   {branches.length>0 && <button disabled={!!busy} onClick={backToOriginal}><Undo2/>Back to original</button>}
                   <div className="grow"/>
-                  {!thread.length && !pending && <button aria-pressed={temporary} disabled={!!busy}
-                    title="No memory or saved chats" onClick={()=>setTemporary(!temporary)}><Ghost/>Temporary</button>}
-                  {temporary && <small>Memory off · Chat only</small>}
+                  {temporary && <small>Temporary · History and memory off</small>}
                   {!temporary && thread.some(turn=>turn.r.chat) && <>
-                    <button disabled={!!busy} title="Save typed questions and replies locally" onClick={()=>saveChat()}>
-                      <Bookmark/>{saved ? "Update chat" : "Save chat"}
-                    </button>
-                    {saved && <button disabled={!!busy} onClick={()=>saveChat(true)}>Save copy</button>}
+                    <small>{saved ? "Saved to history" : "Unsaved"}</small>
+                    <button disabled={!!busy} onClick={()=>saveChat(true)}><Bookmark/>Save copy</button>
                   </>}
-                </div>
+                </div>}
                 {composer}
-                {hero && !temporary && !attachment ? (
-                  <div className="actions">
-                    {[
-                      [FolderSearch, "Find files", () => go("Files"), "amber"],
-                      [
-                        FolderTree,
-                        "Organize",
-                        () => send("Organize files"),
-                        "blue",
-                      ],
-                      [
-                        WandSparkles,
-                        "Plan a workflow",
-                        () => focus("Plan "),
-                        "violet",
-                      ],
-                      [Brain, "Remember", () => focus("Remember "), "pink"],
-                    ].map(([I, label, fn, color]) => (
-                      <button key={label} onClick={fn}>
-                        <I className={color} />
-                        {label}
-                      </button>
-                    ))}
+                {hero && !temporary && !attachment && !compare ? (
+                  <div className="starters">
+                    {[[FilePenLine,"Write","Help me draft "],
+                      [Lightbulb,"Brainstorm","Suggest five ideas for "],
+                      [Code2,"Code","Help me build "],
+                      [Globe,"Live news","Latest news about "]].map(([I,title,prompt])=>
+                      <button key={title} disabled={!!busy} onClick={()=>{if(title==="Live news"&&web==="off")notify("Choose Web auto or Web on to fetch live news.");focus(prompt)}}>
+                        <I/>{title}
+                      </button>)}
                   </div>
-                ) : (
-                  <div className="hint">
-                    Enter to send &nbsp; · &nbsp; Shift + Enter for a new line
-                  </div>
-                )}
+                ) : <div className="hint">{temporary?"Temporary chat · No search, history or memory":attachment?attachment.some(f=>f.image)?"Qwen3-VL · Image analysis · Web off":"Only the attached files are used for evidence":compare?"Two models answer independently":"Enter to send · Shift + Enter for a new line"}</div>}
               </div>
-              {hero && !temporary && !attachment && (
-                <div className="suggest">
-                  <button
-                    onClick={() =>
-                      send(state.sample ? examples[0] : examples[2])
-                    }
-                  >
-                    <Sparkles />
-                    Try “{state.sample ? examples[0] : examples[2]}”
-                    <ArrowRight />
-                  </button>
-                </div>
-              )}
+              {hero && !temporary && !attachment && !compare && <div className="suggest">
+                <span>{web==="auto"?"Current questions may use public web search.":web==="on"?"General questions go to public web search.":"Web search is off."} Chats save to History.</span>
+              </div>}
             </section>
           </>
         ) : (
@@ -926,10 +953,14 @@ function App() {
                     : "content"
               }
             >
-              {page === "Saved chats" && (
+              {page === "Create" && <Create call={call} busy={busy}/>}
+              {page === "Research" && <Research call={call} busy={busy} state={state}/>}
+              {page === "Desktop & sync" && <Desktop call={call} busy={busy}/>}
+              {page === "Prompts" && <Prompts call={call} busy={busy} focus={focus}/>}
+              {page === "History" && (
                 <Conversations call={call} busy={!!busy} openChat={openChat} notify={notify}
                   onDelete={id=>{
-                    if(saved?.id===id) resetChat();
+                    if(saved?.id===id) {resetChat();type("");}
                     else setBranches(old=>old.filter(item=>item.saved?.id!==id));
                   }}/>
               )}
@@ -989,7 +1020,7 @@ function App() {
                       </Icon>
                     </div>
                     <p>
-                      Up to 200 local TXT, MD, CSV, DOCX and PDF files.
+                      Up to 200 TXT, MD, CSV, DOCX and PDF files. Refresh to index up to 36,000 characters and 60 PDF pages per file.
                       Switching folders replaces the index and clears this
                       session.
                     </p>
@@ -1121,6 +1152,7 @@ function App() {
                     title="Memory"
                     sub="Review what NeuralOS remembers across sessions."
                   />
+                  <Corrections call={call} busy={busy}/>
                   <div className="group">
                     <label>
                       <input type="checkbox" checked={!!state.autoMemory} disabled={!!busy}
@@ -1283,10 +1315,10 @@ function App() {
                       Commands and MiniLM file search work independently.
                     </p>
                     <p>
-                      The bundled Qwen model starts on demand. It uses your
+                      Choose Qwen3 4B for general questions when installed, or Qwen2.5 1.5B for lower memory use. The model starts on demand and uses your
                       question, up to three recent chat exchanges and related
                       saved memories on this PC. The first reply can take
-                      longer.
+                      longer. Web auto can send current questions to public search services. Web on searches general questions. Choose Web off or Temporary for private content. Attached photos use Qwen3-VL on this PC.
                     </p>
                   </div>
                   <div className="group">
@@ -1296,8 +1328,7 @@ function App() {
                     </div>
                     <p>
                       The index, document excerpts, memories and workflows are
-                      stored unencrypted in the data folder next to
-                      NeuralOS.exe. Session messages are kept in RAM. Voice uses
+                      stored unencrypted alongside your chat history, corrections, creations and prompts in the data folder next to NeuralOS.exe. Temporary chats stay in memory. Voice uses
                       the bundled English Vosk model. Screen text is processed
                       locally and only shared with Qwen when you submit it.
                     </p>

@@ -1,5 +1,6 @@
 """Document index and preview-only plans. Only the chosen folder is scanned."""
 
+import asyncio
 import os
 import re
 import stat
@@ -53,20 +54,52 @@ def chunk_spans(body, strategy="fixed", size=800, overlap=80):
     yield start, body[start:]
 
 
-def extract(path):
-    if path.suffix.lower() == ".pdf":
+def document_pages(path, page_limit=None):
+    suffix = path.suffix.lower()
+    if suffix == ".pdf":
         import pymupdf
-
         with pymupdf.open(path) as pdf:
-            text = " ".join(pdf[i].get_text()[:5000] for i in range(min(6, len(pdf))))
-    elif path.suffix.lower() == ".docx":
+            for page in pdf:
+                if page_limit and page.number >= page_limit:
+                    break
+                text = page.get_text()
+                if not text.strip() and page.get_images():
+                    from PIL import Image
+                    from screen import recognize
+                    scale = min(2.5, 2400 / max(page.rect.width, page.rect.height, 1))
+                    pix = page.get_pixmap(matrix=pymupdf.Matrix(scale, scale), colorspace=pymupdf.csRGB)
+                    image = Image.frombytes("RGB", (pix.width, pix.height), pix.samples)
+                    text = asyncio.run(recognize(image))
+                yield page.number + 1, text
+    elif suffix == ".docx":
         import docx
-
-        text = " ".join(p.text for p in docx.Document(path).paragraphs[:180])
+        doc = docx.Document(path)
+        yield None, "\n".join([p.text for p in doc.paragraphs] +
+                                [cell.text for table in doc.tables for row in table.rows for cell in row.cells])
+    elif suffix in {".jpg", ".jpeg", ".png"}:
+        from PIL import Image
+        from screen import recognize
+        with Image.open(path) as image:
+            yield None, asyncio.run(recognize(image))
     else:
-        with path.open(encoding="utf-8-sig", errors="replace") as stream:
-            text = stream.read(5000)
-    return re.sub(r"\s+", " ", text.replace("\0", " ")).strip()[:3600]
+        yield None, path.read_text(encoding="utf-8-sig", errors="replace")
+
+
+INDEX_LIMIT = 36000
+PAGE_LIMIT = 60
+
+
+def extract(path, limit=INDEX_LIMIT):
+    pieces = []
+    count = 0
+    for _, text in document_pages(path, PAGE_LIMIT):
+        part = " ".join(text.replace("\0", " ").split())
+        if part:
+            pieces.append(part)
+            count += len(part) + 1
+            if count >= limit:
+                break
+    return " ".join(pieces)[:limit]
 
 
 class Library:
@@ -76,6 +109,7 @@ class Library:
         self.categories = encoder.encode(list(CATEGORIES.values()))
         self.db.executescript("""
         create table if not exists folder(path text);
+        create table if not exists index_format(version integer);
         create table if not exists chunks(path text, stamp text, body text, vec blob);
         create table if not exists moves(root text, src text, dst text, stamp text);
         """)
@@ -115,7 +149,7 @@ class Library:
         changed, seen, skipped, limited = [], set(), 0, False
         known = (
             {r[0]: r[1] for r in self.db.execute("select path,stamp from chunks")}
-            if root == self.root
+            if root == self.root and self.db.execute("select 1 from index_format where version=2").fetchone()
             else {}
         )
         for folder, dirs, files in os.walk(root):
@@ -145,6 +179,9 @@ class Library:
                     stamp = fingerprint(path)
                     if known.get(rel) != stamp:
                         body = extract(path)
+                        if not body:
+                            skipped += 1
+                            continue
                         changed.extend((rel, stamp, part) for _, part in chunk_spans(body))
                     seen.add(rel)
                 except Exception:  # noqa: BLE001 - isolate malformed files across document parsers.
@@ -157,7 +194,9 @@ class Library:
         with self.db:
             self.db.execute("delete from folder")
             self.db.execute("insert into folder values(?)", (str(root),))
-            if root != self.root:
+            self.db.execute("delete from index_format")
+            self.db.execute("insert into index_format values(2)")
+            if root != self.root or not known:
                 self.db.execute("delete from chunks")
             else:
                 drop = (set(known) - seen) | {c[0] for c in changed}
@@ -203,7 +242,7 @@ class Library:
             if best >= 0.21 and best > matches.get(name, {}).get("rank", 0):
                 matches[name] = {
                     "path": name,
-                    "excerpt": row["body"][:240],
+                    "excerpt": row["body"][max(0, row["body"].casefold().find(query.casefold()) - 80):][:240],
                     "rank": best,
                 }
         return sorted(matches.values(), key=lambda item: -item["rank"])[:6]
