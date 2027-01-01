@@ -36,3 +36,16 @@ class CloudTest(unittest.TestCase):
     def test_prompts(self):
         entry=self.post("chat_prompt_save",title="Explain",body="Explain this")["items"][0]
         self.assertEqual(self.post("chat_prompt_delete",id=entry["id"])["items"],[])
+
+    def test_import_and_search(self):
+        turns=[dict(text="First",answer="Old needle"),dict(text="Last",answer="Later")]
+        imported=self.post("chat_import",title="Archive",turns=turns)
+        item=self.post("chat_list",query="NEEDLE")["items"][0]
+        self.assertEqual((item["matchIndex"],item["excerpt"],item["folder"]),(0,"Old needle","Imports"))
+        self.assertEqual(self.post("chat_list",query="Imported")["items"],[])
+        self.assertEqual(self.post("chat_open",id=imported["id"])["turns"][1]["answer"],"Later")
+
+    def test_bad_import(self):
+        r=self.client.post("/api",headers={"X-NeuralOS":"1"},json=dict(action="chat_import",turns=[{"text":1}]))
+        self.assertIn("error",r.json)
+        self.assertFalse(self.post("chat_list")["items"])

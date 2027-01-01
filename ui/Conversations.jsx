@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from "react";
 import Markdown from "react-markdown";
 import remarkGfm from "remark-gfm";
+import {readChat} from "./transfer.mjs";
 import {
   Archive, ArchiveRestore, Check, Folder,
   Copy,
@@ -84,6 +85,29 @@ export function FormattedReply({ text }) {
 }
 
 export function Conversations({ call, busy, openChat, onDelete, notify }) {
+  const hosted=!window.__TAURI__;
+  const picker=React.useRef();
+  async function importChat(event){
+    const file=event.target.files[0];
+    event.target.value="";
+    if(!file)return;
+    try{
+      if(file.size>250000)throw Error("Choose a JSON file under 250 KB.");
+      const chat=readChat(JSON.parse(await file.text()));
+      if(!confirm(`Save “${chat.title}” to cloud history as a new chat? Only ${chat.turns.length} text exchanges from the active branch will be imported.`))return;
+      const data=await call("chat_import",chat,"Importing chat");
+      if(data)openChat(data);
+    }catch(e){notify(e instanceof SyntaxError?"Invalid JSON file.":e.message)}
+  }
+  async function backup(id){
+    const data=await call("chat_open",{id});
+    if(!data)return;
+    const a=document.createElement("a");
+    a.download="NeuralOS-"+id+".json";
+    a.href=URL.createObjectURL(new Blob([JSON.stringify(readChat(data))],{type:"application/json"}));
+    a.click();
+    setTimeout(()=>URL.revokeObjectURL(a.href),5000);
+  }
   const [items, setItems] = useState([]);
   const [query, write] = useState("");
   const [editing, edit] = useState(null);
@@ -125,7 +149,12 @@ export function Conversations({ call, busy, openChat, onDelete, notify }) {
   return (
     <div className="saved-chats">
       <h2>History</h2>
-      <p>Your conversations are saved on this PC. Use Temporary for a chat that stays out of history.</p>
+      <p>{hosted?"Cloud history is tied to this browser. Export important chats before clearing cookies.":"Your conversations are saved on this PC."} Use Temporary to keep a chat out of history.</p>
+      {hosted && <div className="turn-tools">
+        <input hidden ref={picker} type="file" accept=".json" onChange={importChat}/>
+        <button disabled={busy} onClick={()=>picker.current.click()}>Import JSON</button>
+        <small>One NeuralOS or Open WebUI text chat · 250 KB max</small>
+      </div>}
       <form
         className="search"
         onSubmit={(event) => {
@@ -197,14 +226,14 @@ export function Conversations({ call, busy, openChat, onDelete, notify }) {
               disabled={busy}
               onClick={async () => {
                 const data = await call("chat_open", { id: item.id });
-                if (data) openChat(data);
+                if (data) openChat({...data,matchIndex:item.matchIndex});
               }}
             >
               <b>
                 {item.pinned ? <Pin /> : null}
                 {item.title}
               </b>
-              <p>{item.excerpt}</p>
+              <p>{item.matchCount>0 && <strong>{item.matchCount} matching {item.matchCount===1?"message":"messages"} · </strong>}{item.excerpt}</p>
             </button>
           )}
           <div className="turn-tools">
@@ -245,6 +274,7 @@ export function Conversations({ call, busy, openChat, onDelete, notify }) {
                   <PenLine />
                   Rename
                 </button>
+                {hosted && <button disabled={busy} onClick={()=>backup(item.id)}><Download/>JSON</button>}
                 <button disabled={busy} onClick={() => exportChat(item.id)}>
                   <Download />
                   Markdown

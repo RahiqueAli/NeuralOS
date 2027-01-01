@@ -8,6 +8,12 @@
 
 [Open NeuralOS Web](https://neuralos-rahique.onrender.com/) uses the Windows React interface with a Render backend and Neon PostgreSQL. History is linked to your browser cookie. Calculations, weather and news work independently of the optional AI provider. Desktop automation stays on Windows.
 
+## Web chat and history
+
+- Select **Browser AI** in the model menu on browsers that expose the built-in LanguageModel API. The browser may need a large model download. This mode uses recent conversation context and up to 16,000 characters of attached text. It does not browse the web. Temporary skips history storage. Regular conversations save questions and replies to Neon.
+- Search History to see how many messages match and open the first matching exchange. Use **JSON** to download a plain-text chat backup. Treat the file as private.
+- **Import JSON** accepts a single NeuralOS conversation or Open WebUI chat of up to 250 KB. Review the confirmation before uploading. Only paired text from the active branch is copied into Imports. System messages, alternate branches, files, and metadata are excluded.
+
 ## NeuralOS Pocket · Android and web
 
 [Download the signed APK](https://github.com/RahiqueAli/NeuralOS/releases/latest/download/NeuralOS.apk) for Android 8 or newer with an updated Android System WebView, or [open the web app](https://rahiqueali.github.io/NeuralOS/?pocket=1). On Android, open the APK and confirm installation. If prompted, allow installation for the download app and switch that permission off afterward.

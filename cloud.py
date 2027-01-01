@@ -101,8 +101,14 @@ def api():
         for row in chats.order_by(Entry.updated.desc()):
             d=row.public()
             turns=d.pop("turns")
-            if query.lower() in (d["title"]+str(turns)).lower():
-                yield dict(d,count=len(turns),excerpt=turns[-1]["answer"][:125])
+            needle=query.strip().lower()
+            hits=[(i,body) for i,t in enumerate(turns) for body in (t["text"],t["answer"])
+                  if needle and needle in body.lower()]
+            if hits or needle in d["title"].lower():
+                i,body=hits[0] if hits else (None,turns[-1]["answer"])
+                start=max(0,body.lower().find(needle)-45)
+                yield dict(d,count=len(turns),excerpt=("…" if start else "")+body[start:start+150],
+                           matchIndex=i,matchCount=len(hits))
     result={}
     try:
         if a=="command":
@@ -112,6 +118,23 @@ def api():
                 rec=p.get("record") or {}
                 turns=entry(chats,rec).data["turns"] if rec.get("id") else rec.get("seed",[])
                 result["saved"]=save(rec,turns+[dict(text=p["text"],answer=result["text"],model=result["model"])])
+        elif a=="chat_import":
+            turns=p.get("turns")
+            if not isinstance(turns,list) or not turns or len(turns)>500:
+                return dict(error="Choose a chat with 1–500 exchanges.")
+            cleaned=[]
+            for t in turns:
+                if not isinstance(t,dict) or not all(isinstance(t.get(k),str) and t[k].strip() for k in ("text","answer")):
+                    return dict(error="Every exchange needs a question and answer.")
+                cleaned.append(dict(text=t["text"],answer=t["answer"],model="Imported"))
+            if len(json.dumps(cleaned))>220000:
+                return dict(error="Conversation full. Choose a smaller file.")
+            row=Entry(owner=owner,kind="chat",updated=datetime.now(timezone.utc).replace(tzinfo=None),
+                      data=dict(title=str(p.get("title") or cleaned[0]["text"])[:75],folder="Imports",
+                                archived=False,pinned=False,style="Standard",turns=cleaned))
+            db.session.add(row)
+            db.session.commit()
+            result=row.public()
         elif a=="chat_save": result=save(p,p["turns"])
         elif a in ("chat_open","chat_export"): result=entry(chats,p).public()
         elif a in ("chat_prompts","chat_prompt_save","chat_prompt_delete"):

@@ -73,6 +73,7 @@ const nav = {
   Workflows: Blocks,
   Memory: Brain,
 };
+import {browserAnswer} from "./browser-model.mjs";
 const hosted = !window.__TAURI__;
 const narrow = () => hosted && innerWidth < 760;
 const initialLabel = hosted ? "Connecting to NeuralOS" : "Starting local engine";
@@ -234,6 +235,26 @@ async function cloudRequest(action,args){
   return data;
 }
 function App() {
+  const [browserMode,setBrowserMode]=useState(false);
+  const [availability,setAvailability]=useState("unavailable");
+  useEffect(()=>{
+    if(hosted && window.LanguageModel?.availability)
+      window.LanguageModel.availability().then(setAvailability).catch(()=>{});
+  },[]);
+  async function webCall(action,args){
+    if(!browserMode || action!=="command")return cloudRequest(action,args);
+    const result=await browserAnswer(window.LanguageModel,args,loading);
+    setAvailability("available");
+    if(args.private)return {result};
+    try{
+      const turns=thread.filter(t=>t.r.chat).map(({text,r})=>({text,answer:r.text,model:r.model}));
+      turns.push({text:args.text,answer:result.text,model:result.model});
+      const response=await cloudRequest("chat_save",{...args.record,style:args.style,
+        turns:args.record?.seed ? [...args.record.seed,turns.at(-1)] : turns});
+      if(response.error)throw Error(response.error);
+      return {state:response.state,result:{...result,saved:response.result}};
+    }catch(e){return {result:{...result,historyError:"Could not save chat. "+e.message}}}
+  }
   const [state, update] = useState(base),
     [page, setPage] = useState("Assistant"),
     [busy, loading] = useState(initialLabel),
@@ -329,7 +350,7 @@ function App() {
     warn("");
     notify("");
     try {
-      const data = hosted ? await cloudRequest(action,args) : await window.__TAURI__.core.invoke(updates ? "stream_request" : "request", {
+      const data = hosted ? await webCall(action,args) : await window.__TAURI__.core.invoke(updates ? "stream_request" : "request", {
         payload: { action, ...args },
         ...(updates ? {updates} : {}),
       });
@@ -352,9 +373,15 @@ function App() {
       return () => clearTimeout(t);
     }
   }, [toast]);
+  const searchTarget=useRef(null);
   useEffect(() => {
     const panel=end.current?.closest(".messages");
-    panel?.scrollTo({top:panel.scrollHeight,behavior:"smooth"});
+    const target=panel?.querySelectorAll(".turn")[searchTarget.current];
+    searchTarget.current=null;
+    if(target){
+      target.scrollIntoView({block:"start"});
+      target.animate([{backgroundColor:"#9685ff44"},{backgroundColor:"transparent"}],1500);
+    } else panel?.scrollTo({top:panel.scrollHeight,behavior:"smooth"});
   }, [thread, page]);
   useEffect(() => {
     const panel=end.current?.closest(".messages");
@@ -417,6 +444,7 @@ function App() {
     focus(prior.draft);
   }
   function openChat(data) {
+    searchTarget.current=data.matchIndex ?? null;
     if (!temporary && (thread.length || draft) && saved?.id !== data.id) rememberView();
     if (temporary) setBranches([]);
     attach(null);
@@ -692,7 +720,7 @@ function App() {
             <button onClick={()=>go("Prompts")}><Library/>Prompt library</button>
           </div>}
         </div>
-        {!temporary && !attachment && !compare && <label className="mode-select" title="Auto searches public sources for current questions. Weather and news can use live sources. Off disables web searches.">
+        {!browserMode && !temporary && !attachment && !compare && <label className="mode-select" title="Auto searches public sources for current questions. Weather and news can use live sources. Off disables web searches.">
           <Globe/><select aria-label="Web search" disabled={!!busy} value={web} onChange={e=>{setWeb(e.target.value);localStorage.webSearch=e.target.value}}>
             <option value="auto">Web auto</option><option value="on">Web on</option><option value="off">Web off</option>
           </select><ChevronDown/>
@@ -770,8 +798,15 @@ function App() {
         <header>
           {collapsed && <Icon label="Toggle sidebar" onClick={()=>collapse(false)}><PanelLeft/></Icon>}
           {page==="Assistant" ? <label className="model-picker">
-            <select aria-label="Chat model" value={state.model||""} disabled={!!busy}
-              onChange={e=>{setCompare("");call("model",{model:e.target.value})}}>
+            <select aria-label="Chat model" value={browserMode?"browser":state.model||""} disabled={!!busy}
+              onChange={e=>{
+                if(hosted){
+                  const enable=e.target.value==="browser";
+                  if(enable && availability==="downloadable" && !confirm("The first question will download your browser’s AI model. This can use several GB. Continue?"))return;
+                  setBrowserMode(enable);
+                }else{setCompare("");call("model",{model:e.target.value})}
+              }}>
+              {hosted && availability!=="unavailable" && <option value="browser">Browser AI</option>}
               {(state.lab?.models||[]).map(m=><option value={m} key={m}>{m==="qwen3-vl:4b"?"Qwen3 VL 4B":m==="qwen3:4b-instruct"?"Qwen3 4B":m==="qwen2.5:1.5b"?"Qwen2.5 1.5B":m}</option>)}
               {!hosted && <option value="">Local commands</option>}
             </select><ChevronDown/>
@@ -854,7 +889,7 @@ function App() {
               {hero ? (
                 <>
                   <div className="welcome"><Mark/>
-                    {hosted && <small>Web · {temporary?"History off":"History saved in the cloud for this browser"}</small>}
+                    {hosted && <small>{browserMode?"Browser AI":state.model==="NeuralOS tools"?"Calculator · Weather · News":"Web"} · {temporary?"History off":"Cloud history"}</small>}
                     <h1>{temporary?"Temporary chat":compare?"Compare answers":"How can I help?"}</h1>
                   </div>
                 </>
@@ -956,11 +991,15 @@ function App() {
                 </div>}
                 {composer}
                 {hero && !temporary && !attachment && !compare ? (
+                  hosted && !browserMode && state.model==="NeuralOS tools" ?
                   <div className="starters">
+                    {["(480 + 120) * 0.85","Weather in Kolkata","Latest technology news"].map(q=>
+                      <button key={q} disabled={!!busy} onClick={()=>focus(q)}>{q}</button>)}
+                  </div> : <div className="starters">
                     {[[FilePenLine,"Write","Help me draft "],
                       [Lightbulb,"Brainstorm","Suggest five ideas for "],
                       [Code2,"Code","Help me build "],
-                      [Globe,"Live news","Latest news about "]].map(([I,title,prompt])=>
+                      [Globe,"Live news","Latest news about "]].filter(([,title])=>!browserMode||title!=="Live news").map(([I,title,prompt])=>
                       <button key={title} disabled={!!busy} onClick={()=>{if(title==="Live news"&&web==="off")notify("Choose Web auto or Web on to fetch live news.");focus(prompt)}}>
                         <I/>{title}
                       </button>)}
@@ -968,7 +1007,9 @@ function App() {
                 ) : <div className="hint">{temporary?"Temporary chat · No search, history or memory":attachment?attachment.some(f=>f.image)?"Qwen3-VL · Image analysis · Web off":"Only the attached files are used for evidence":compare?"Two models answer independently":"Enter to send · Shift + Enter for a new line"}</div>}
               </div>
               {hero && !temporary && !attachment && !compare && <div className="suggest">
-                <span>{web==="auto"?"Current questions may use public web search.":web==="on"?"General questions go to public web search.":"Web search is off."} Chats save to History.</span>
+                <span>{browserMode?"Browser AI runs without web search.":hosted && state.model==="NeuralOS tools"?
+                  availability!=="unavailable"?"Choose Browser AI above for general questions.":"General AI unavailable in this browser.":
+                  web==="auto"?"Current questions may use public web search.":web==="on"?"General questions go to public web search.":"Web search is off."} Chats save to History.</span>
               </div>}
             </section>
           </>
