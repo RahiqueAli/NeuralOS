@@ -150,6 +150,14 @@
   background:var(--surface);border-color:var(--line);color:var(--ink)
 }
 .dark .app .compose:focus-within{border-color:var(--accent)}
+@media(max-width:759px){
+  .app:not(.collapse) aside{position:fixed;inset:0 auto 0 0;width:min(90vw,300px);z-index:50;box-shadow:0 0 0 100vw #0006}
+  .app main{min-width:0}
+  .app .starters{flex-wrap:wrap}
+  .app .compose textarea{font-size:16px}
+  .app header .model-picker{max-width:35vw}
+  .app header .model-picker select{max-width:100%}
+}
 .dark .app .send:not(:disabled),.dark .app .primary{background:var(--ink);color:var(--paper)}
 .app .tools .mode-select select{background:transparent}
 .app .hero:has(.picker),.app .hero:has(.quick-menu){overflow:visible}

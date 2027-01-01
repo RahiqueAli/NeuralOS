@@ -73,6 +73,9 @@ const nav = {
   Workflows: Blocks,
   Memory: Brain,
 };
+const hosted = !window.__TAURI__;
+const narrow = () => hosted && innerWidth < 760;
+const initialLabel = hosted ? "Connecting to NeuralOS" : "Starting local engine";
 const base = { flows: [], files: [], facts: [], apps: [], folder: "" };
 const examples = [
   "Find beach vacation",
@@ -207,17 +210,40 @@ function Response({ r, reveal, apply }) {
   );
 }
 
+async function cloudRequest(action,args){
+  if(action==="chat_attach"){
+    const input=document.createElement("input");
+    input.type="file"; input.accept=".txt,.md,.csv,.json,.py,.js"; input.multiple=true;
+    const files=await new Promise(resolve=>{
+      input.onchange=()=>resolve([...input.files]);
+      input.oncancel=()=>resolve([]);
+      input.click();
+    });
+    if(files.length>args.remaining || files.some(f=>f.size>24000)) throw Error("Choose up to four text files of 24 KB each.");
+    return {result:{files:await Promise.all(files.map(async f=>({name:f.name,text:await f.text()})))}};
+  }
+  const response=await fetch("/api",{method:"POST",headers:{"Content-Type":"application/json","X-NeuralOS":"1"},body:JSON.stringify({action,...args})});
+  if(!response.ok) throw Error("NeuralOS could not complete this request. Please retry.");
+  const data=await response.json();
+  if(action==="chat_export" && data.result){
+    const a=document.createElement("a");
+    a.href=URL.createObjectURL(new Blob([data.result.turns.map(t=>"## "+t.text+"\n\n"+t.answer).join("\n\n")]));
+    a.download="NeuralOS.md"; a.click(); setTimeout(()=>URL.revokeObjectURL(a.href),5000);
+    data.result={exported:true};
+  }
+  return data;
+}
 function App() {
   const [state, update] = useState(base),
     [page, setPage] = useState("Assistant"),
-    [busy, loading] = useState("Starting local engine"),
+    [busy, loading] = useState(initialLabel),
     [error, warn] = useState(""),
     [toast, notify] = useState("");
   const [launch, setLaunch] = useState(false);
   const [draft, type] = useState(""),
     [thread, setThread] = useState([]),
     [modal, edit] = useState(null),
-    [collapsed, collapse] = useState(false);
+    [collapsed, collapse] = useState(narrow);
   const [style, setStyle] = useState("Standard");
   const [temporary, setTemporary] = useState(false);
   const [web, setWeb] = useState(localStorage.webSearch || "auto");
@@ -253,6 +279,7 @@ function App() {
     localStorage.setItem("dark", String(dark));
   }, [dark]);
   useEffect(() => {
+    if(hosted)return;
     desktop("shortcut")
       .then(setHotkey)
       .catch(() => setHotkey(false));
@@ -302,12 +329,12 @@ function App() {
     warn("");
     notify("");
     try {
-      const data = await window.__TAURI__.core.invoke(updates ? "stream_request" : "request", {
+      const data = hosted ? await cloudRequest(action,args) : await window.__TAURI__.core.invoke(updates ? "stream_request" : "request", {
         payload: { action, ...args },
         ...(updates ? {updates} : {}),
       });
       if (data.error) throw new Error(data.error);
-      update(data.state);
+      if(data.state) update({...base,...data.state});
       return data.result;
     } catch (e) {
       warn(e.message || String(e));
@@ -317,7 +344,7 @@ function App() {
     }
   }
   useEffect(() => {
-    call("state", {}, "Starting local engine");
+    call("state", {}, initialLabel);
   }, []);
   useEffect(() => {
     if (toast) {
@@ -342,6 +369,7 @@ function App() {
     if (name === "Model Lab") setLabDraft(labPrompt);
     setSeed("");
     setPinId(null);
+    if(narrow()) collapse(true);
     setPage(name);
     edit(null);
     warn("");
@@ -394,6 +422,7 @@ function App() {
     attach(null);
     setCompare("");
     setTemporary(false);
+    if(narrow()) collapse(true);
     setSaved({id:data.id, revision:data.revision});
     setStyle(data.style);
     setThread(data.turns.map(({text, answer, model, variants}) =>
@@ -407,7 +436,7 @@ function App() {
     const result = await call("chat_save", {...(copy ? {} : saved), turns, style}, "Saving chat");
     if (result) {
       setSaved({id:result.id, revision:result.revision});
-      notify("Typed chat saved locally");
+      notify("Chat saved");
     }
   }
   function fork(turn, mode) {
@@ -459,7 +488,7 @@ function App() {
       invalidate();
     let updates;
     if (action === "command") {
-      const Channel = window.__TAURI__.core.Channel;
+      const Channel = window.__TAURI__?.core.Channel;
       if (Channel && state.model) {
         updates = new Channel();
         updates.onmessage = partial => setPending(old=>old ? {...old,partial} : null);
@@ -629,7 +658,7 @@ function App() {
       <textarea
         aria-label="Command"
         maxLength="3000"
-        placeholder={attachment ? "Ask about your files…" : temporary ? "Ask a private question…" : compare ? "Ask both models…" : web==="on" ? "Search the public web…" : "Ask anything, or type / for prompts…"}
+        placeholder={attachment ? "Ask about your files…" : temporary ? "Ask a private question…" : compare ? "Ask both models…" : web==="on" ? "Ask about weather or news…" : "Ask anything, or type / for prompts…"}
         value={draft}
         readOnly={!!busy}
         ref={input}
@@ -654,7 +683,7 @@ function App() {
           <Icon label="Add files or tools" aria-expanded={menu==="add"} disabled={!!busy} onClick={()=>setMenu(menu==="add"?"":"add")}><Plus/></Icon>
           {menu==="add" && <div className="quick-menu">
             <button disabled={fileCount>=4} onClick={async()=>{setMenu("");const data=await call("chat_attach",{remaining:4-fileCount},"Choose documents");addFiles(data?.files)}}><Paperclip/>Attach files</button>
-            {!temporary && <>
+            {!hosted && !temporary && <>
               <button disabled={fileCount>=4} onClick={()=>{input.current?.focus();restoreDraft(draft);typeDraft("@")}}><Files/>From my index</button>
               <button onClick={()=>{setMenu("");scan("choose")}}><FolderOpen/>Index a folder</button>
               <button onClick={()=>{setMenu("");review({})}}><ScanText/>Read screen</button>
@@ -663,7 +692,7 @@ function App() {
             <button onClick={()=>go("Prompts")}><Library/>Prompt library</button>
           </div>}
         </div>
-        {!temporary && !attachment && !compare && <label className="mode-select" title="Auto searches public sources for current questions. Web on searches all general questions. Off keeps questions on this PC.">
+        {!temporary && !attachment && !compare && <label className="mode-select" title="Auto searches public sources for current questions. Weather and news can use live sources. Off disables web searches.">
           <Globe/><select aria-label="Web search" disabled={!!busy} value={web} onChange={e=>{setWeb(e.target.value);localStorage.webSearch=e.target.value}}>
             <option value="auto">Web auto</option><option value="on">Web on</option><option value="off">Web off</option>
           </select><ChevronDown/>
@@ -672,15 +701,15 @@ function App() {
            onChange={e=>setStyle(e.target.value)}>
           {["Standard","Brief","Tutor","Developer","Detailed"].map(s=><option key={s}>{s}</option>)}
         </select><ChevronDown/></label>
-        {!attachment&&!compare&&web!=="on"&&<button className="review-mode" aria-label="Review answer" aria-pressed={check} disabled={!!busy} title="Review ordinary answers in a second pass" onClick={()=>setCheck(!check)}><ShieldCheck/><span>Review</span></button>}
+        {!hosted&&!attachment&&!compare&&web!=="on"&&<button className="review-mode" aria-label="Review answer" aria-pressed={check} disabled={!!busy} title="Review ordinary answers in a second pass" onClick={()=>setCheck(!check)}><ShieldCheck/><span>Review</span></button>}
         <div className="grow" />
-        <Icon
+        {!hosted && <Icon
           label={busy.startsWith("Listening") ? "Stop listening" : "Dictate a command, then review and send"}
           disabled={!!busy && !busy.startsWith("Listening")}
           onClick={voice}
         >
           {busy.startsWith("Listening") ? <AudioLines /> : <Mic />}
-        </Icon>
+        </Icon>}
         {pending ? <button className="send" title="Stop generating" aria-label="Stop generating"
           onClick={()=>window.__TAURI__.core.invoke("request",{payload:{action:"stop_reply"}})
             .catch(error=>warn(String(error)))}><Square/></button> : <button
@@ -704,15 +733,15 @@ function App() {
           <SquarePen />New chat<kbd aria-hidden="true">Ctrl N</kbd>
         </button>
         <nav>
-          {["Assistant","History","Create","Prompts","Files"].map(name=>{
+          {(hosted?["Assistant","History","Prompts"]:["Assistant","History","Create","Prompts","Files"]).map(name=>{
             const I=nav[name];return <button className={page===name ? "active":""} key={name} onClick={()=>go(name)}>
               <I/>{name}{name==="History"&&<kbd aria-hidden="true">Ctrl H</kbd>}
             </button>
           })}
-          <button aria-expanded={workspace} onClick={()=>{setWorkspace(!workspace);localStorage.workspaceOpen=String(!workspace)}}>
+          {!hosted && <button aria-expanded={workspace} onClick={()=>{setWorkspace(!workspace);localStorage.workspaceOpen=String(!workspace)}}>
             <Layers/>Workspace<div className="grow"/>{workspace?<ChevronDown/>:<ChevronRight/>}
-          </button>
-          {workspace && <div className="workspace-tools">{["Research","Model Lab","College","Second Brain","Rewind","Workflows","Memory","Desktop & sync"].map(name=>{
+          </button>}
+          {!hosted && workspace && <div className="workspace-tools">{["Research","Model Lab","College","Second Brain","Rewind","Workflows","Memory","Desktop & sync"].map(name=>{
             const I=nav[name];return <button className={page===name?"active":""} key={name} onClick={()=>go(name)}><I/>{name}</button>
           })}</div>}
         </nav>
@@ -729,13 +758,13 @@ function App() {
           })}
         </div>}
         <div className="grow" />
-        <button
+        {!hosted && <button
           className={page === "Settings" ? "active" : ""}
           onClick={() => go("Settings")}
         >
           <Settings />
           Settings
-        </button>
+        </button>}
       </aside>
       <main>
         <header>
@@ -744,7 +773,7 @@ function App() {
             <select aria-label="Chat model" value={state.model||""} disabled={!!busy}
               onChange={e=>{setCompare("");call("model",{model:e.target.value})}}>
               {(state.lab?.models||[]).map(m=><option value={m} key={m}>{m==="qwen3-vl:4b"?"Qwen3 VL 4B":m==="qwen3:4b-instruct"?"Qwen3 4B":m==="qwen2.5:1.5b"?"Qwen2.5 1.5B":m}</option>)}
-              <option value="">Local commands</option>
+              {!hosted && <option value="">Local commands</option>}
             </select><ChevronDown/>
           </label> : page}
           {page==="Assistant" && available.length>1 && state.model && !attachment?.some(f=>f.image) && <Icon label="Compare models" aria-pressed={!!compare} disabled={!!busy}
@@ -777,7 +806,7 @@ function App() {
           )}
           {page==="Assistant" && hero && <button className="temp-mode" aria-pressed={temporary} disabled={!!busy}
             title="Keep this chat out of history and memory" onClick={()=>setTemporary(!temporary)}><Ghost/>Temporary</button>}
-          {!temporary && <div className="quick" onBlur={event=>{
+          {!hosted && !temporary && <div className="quick" onBlur={event=>{
             if(!event.currentTarget.contains(event.relatedTarget))setLaunch(false);
           }}>
             <Icon label="Quick launch" disabled={!!busy} aria-expanded={launch} onClick={()=>setLaunch(!launch)}><Zap/></Icon>
@@ -793,14 +822,14 @@ function App() {
           >
             {dark ? <Sun /> : <Moon />}
           </Icon>
-          <Icon
+          {!hosted && <Icon
             label="Hide to system tray"
             onClick={() => {
               desktop("hide").catch((e) => warn(String(e)));
             }}
           >
             <ArrowDownToLine />
-          </Icon>
+          </Icon>}
         </header>
         {error && (
           <div className="alert" role="alert">
@@ -825,6 +854,7 @@ function App() {
               {hero ? (
                 <>
                   <div className="welcome"><Mark/>
+                    {hosted && <small>Web · {temporary?"History off":"History saved in the cloud for this browser"}</small>}
                     <h1>{temporary?"Temporary chat":compare?"Compare answers":"How can I help?"}</h1>
                   </div>
                 </>
@@ -851,11 +881,11 @@ function App() {
                           <button disabled={!!busy} onClick={()=>fork(thread[i],"retry")}><RotateCcw/>Retry</button>
                           <button disabled={!!busy} onClick={()=>fork(thread[i],"edit")}><PenLine/>Edit prompt</button>
                           <button disabled={!!busy} onClick={()=>fork(thread[i],"branch")}><GitBranch/>Branch</button>
-                          {!temporary && !r.sources && !r.webSources && !r.variants && !r.unverified && !attachment && !["Calculator","Device clock"].includes(r.model) &&
+                          {!hosted && !temporary && !r.sources && !r.webSources && !r.variants && !r.unverified && !attachment && !["Calculator","Device clock"].includes(r.model) &&
                             <Learn question={text} answer={r.text} call={call} busy={busy} notify={notify}/>}
                           <small>{r.model}</small>
                         </div>}
-                        {r.chat && !temporary && (
+                        {!hosted && r.chat && !temporary && (
                           <button
                             className="track-chat"
                             disabled={!!busy}
@@ -1298,7 +1328,7 @@ function App() {
                       value={state.model}
                       onChange={(e) => call("model", { model: e.target.value })}
                     >
-                      <option value="">Local commands</option>
+                      {!hosted && <option value="">Local commands</option>}
                       {state.model && !models.includes(state.model) && (
                         <option value={state.model}>
                           {state.model} (unavailable)
