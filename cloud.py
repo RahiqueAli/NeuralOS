@@ -87,6 +87,7 @@ def api():
     a=p["action"]
     chats=Entry.query.filter_by(owner=owner,kind="chat")
     prompts=Entry.query.filter_by(owner=owner,kind="prompt")
+    library=Entry.query.filter(Entry.owner==owner,Entry.kind.in_(("note","task","bookmark")))
     def entry(query,params):
         return query.filter_by(id=int(params["id"])).first_or_404()
     def save(record,turns):
@@ -116,12 +117,37 @@ def api():
     result={}
     try:
         if a=="command":
-            db.session.remove()
             result=answer(p)
             if not p.get("private"):
                 rec=p.get("record") or {}
                 turns=entry(chats,rec).data["turns"] if rec.get("id") else rec.get("seed",[])
                 result["saved"]=save(rec,turns+[dict(text=p["text"],answer=result["text"],model=result["model"])])
+        elif a in ("library_list","library_save","library_delete","library_toggle"):
+            kind=p.get("kind")
+            if kind not in ("note","task","bookmark"): abort(400)
+            group=library.filter_by(kind=kind)
+            if a!="library_list":
+                row=entry(group,p) if p.get("id") else None
+                if a=="library_delete":
+                    if not row: abort(400)
+                    db.session.delete(row)
+                elif a=="library_toggle":
+                    if not row or kind!="task": abort(400)
+                    row.data=dict(row.data,done=not row.data["done"])
+                else:
+                    title=p.get("title","").strip()
+                    body=p.get("body","").strip()
+                    if not title or len(title)>3000 or len(body)>60000:
+                        return dict(error="Enter a title and use less than 60,000 characters for the body.")
+                    if row and row.revision!=p.get("revision"):
+                        return dict(error="This item changed. Reopen it before editing.")
+                    if not row:
+                        row=Entry(owner=owner,kind=kind,data={})
+                        db.session.add(row)
+                    row.data=dict(title=title,body=body,done=row.data.get("done",False))
+                    row.updated=datetime.now(timezone.utc).replace(tzinfo=None)
+                db.session.commit()
+            result=dict(items=[r.public() for r in group.order_by(Entry.updated.desc())])
         elif a=="chat_import":
             turns=p.get("turns")
             if not isinstance(turns,list) or not turns or len(turns)>500:
@@ -166,7 +192,11 @@ def api():
         recent=[r for r in items() if not r["archived"]]
         recent.sort(key=lambda r:not r["pinned"])
         name=model or "NeuralOS tools"
-        return dict(result=result,state=dict(recent=recent[:20],model=name,lab=dict(models=[name])))
+        counts=dict(db.session.query(Entry.kind,db.func.count(Entry.id)).filter(
+            Entry.owner==owner,Entry.kind.in_(("note","task","bookmark")),
+            db.or_(Entry.kind!="task",Entry.data["done"].as_boolean()==False)
+        ).group_by(Entry.kind).all())
+        return dict(result=result,state=dict(recent=recent[:20],model=name,lab=dict(models=[name]),counts=counts))
     except StaleDataError:
         return dict(error="Chat changed. Reopen it from History before continuing.")
     except ValueError as e:

@@ -74,6 +74,7 @@ const nav = {
   Memory: Brain,
 };
 import {browserAnswer} from "./browser-model.mjs";
+import {LibraryLinks,LibraryPage,FocusTimer} from "./Library";
 const hosted = !window.__TAURI__;
 const narrow = () => hosted && innerWidth < 760;
 const initialLabel = hosted ? "Connecting to NeuralOS" : "Starting local engine";
@@ -802,6 +803,7 @@ function App() {
             const I=nav[name];return <button className={page===name?"active":""} key={name} onClick={()=>go(name)}><I/>{name}</button>
           })}</div>}
         </nav>
+        {hosted&&!temporary&&<LibraryLinks page={page} go={go} busy={!!busy} counts={state.counts}/>}
         {!temporary && <div className="recent">
           {[true,false].map(pin=>{
             const items=(state.recent||[]).filter(i=>!!i.pinned===pin);
@@ -815,6 +817,7 @@ function App() {
           })}
         </div>}
         <div className="grow" />
+        {hosted&&<FocusTimer/>}
         {!hosted && <button
           className={page === "Settings" ? "active" : ""}
           onClick={() => go("Settings")}
@@ -945,6 +948,9 @@ function App() {
                         </div>
                         {r.chat && <div className="turn-tools">
                           <CopyText text={r.text} label="Copy reply"/><Listen text={r.text} notify={notify}/>
+                          {hosted&&!temporary&&<button disabled={!!busy} onClick={async()=>{
+                            if(await call("library_save",{kind:"bookmark",title:text,body:r.text}))notify("Copy kept in Saved replies")
+                          }}><Bookmark/>Save</button>}
                           <button disabled={!!busy} onClick={()=>fork(thread[i],"retry")}><RotateCcw/>Retry</button>
                           <button disabled={!!busy} onClick={()=>fork(thread[i],"edit")}><PenLine/>Edit prompt</button>
                           <button disabled={!!busy} onClick={()=>fork(thread[i],"branch")}><GitBranch/>Branch</button>
@@ -1067,6 +1073,7 @@ function App() {
                     : "content"
               }
             >
+              {hosted&&<LibraryPage page={page} busy={!!busy} call={call} focus={focus} notify={notify}/>}
               {page === "Create" && <Create call={call} busy={busy}/>}
               {page === "Research" && <Research call={call} busy={busy} state={state}/>}
               {page === "Desktop & sync" && <Desktop call={call} busy={busy}/>}

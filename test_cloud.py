@@ -7,6 +7,16 @@ os.environ.update(DATABASE_URL="sqlite://",SECRET_KEY=secrets.token_hex())
 from cloud import app
 
 class CloudTest(unittest.TestCase):
+    def test_workspace(self):
+        for kind in ("task","note","bookmark"):
+            row=self.post("library_save",kind=kind,title="Review",body="Read answer")["items"][0]
+            if kind=="task":
+                r=self.client.post("/api",headers={"X-NeuralOS":"1"},json=dict(action="library_toggle",kind=kind,id=row["id"])).json
+                self.assertTrue(r["result"]["items"][0]["done"])
+                self.assertFalse(r["state"]["counts"].get("task"))
+            other=app.test_client()
+            self.assertEqual(other.post("/api",headers={"X-NeuralOS":"1"},json=dict(action="library_delete",kind=kind,id=row["id"])).status_code,404)
+            self.assertEqual(self.post("library_delete",kind=kind,id=row["id"])["items"],[])
     @patch("quick_answers.fetch")
     def test_tools(self,fetch):
         fetch.return_value='{"query":{"pages":{"1":{"index":1,"title":"Gravity","pageid":1,"extract":"A force."}}}}'

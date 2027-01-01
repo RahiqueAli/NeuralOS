@@ -97,6 +97,7 @@ lucide-react/dist/esm/icons/image.js:
 lucide-react/dist/esm/icons/layers.js:
 lucide-react/dist/esm/icons/library.js:
 lucide-react/dist/esm/icons/lightbulb.js:
+lucide-react/dist/esm/icons/list-checks.js:
 lucide-react/dist/esm/icons/loader-circle.js:
 lucide-react/dist/esm/icons/lock-keyhole.js:
 lucide-react/dist/esm/icons/message-square.js:
@@ -104,9 +105,11 @@ lucide-react/dist/esm/icons/mic.js:
 lucide-react/dist/esm/icons/monitor.js:
 lucide-react/dist/esm/icons/moon.js:
 lucide-react/dist/esm/icons/network.js:
+lucide-react/dist/esm/icons/notebook-pen.js:
 lucide-react/dist/esm/icons/palette.js:
 lucide-react/dist/esm/icons/panel-left.js:
 lucide-react/dist/esm/icons/paperclip.js:
+lucide-react/dist/esm/icons/pause.js:
 lucide-react/dist/esm/icons/pen-line.js:
 lucide-react/dist/esm/icons/pencil-line.js:
 lucide-react/dist/esm/icons/pin-off.js:
@@ -129,6 +132,7 @@ lucide-react/dist/esm/icons/target.js:
 lucide-react/dist/esm/icons/telescope.js:
 lucide-react/dist/esm/icons/thumbs-down.js:
 lucide-react/dist/esm/icons/thumbs-up.js:
+lucide-react/dist/esm/icons/timer.js:
 lucide-react/dist/esm/icons/trash-2.js:
 lucide-react/dist/esm/icons/undo-2.js:
 lucide-react/dist/esm/icons/volume-2.js:
