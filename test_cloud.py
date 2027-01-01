@@ -1,11 +1,26 @@
 """Run separately with python -m unittest test_cloud."""
 import os
 import unittest
+from unittest.mock import patch
 import secrets
 os.environ.update(DATABASE_URL="sqlite://",SECRET_KEY=secrets.token_hex())
 from cloud import app
 
 class CloudTest(unittest.TestCase):
+    @patch("quick_answers.fetch")
+    def test_tools(self,fetch):
+        fetch.return_value='{"query":{"pages":{"1":{"index":1,"title":"Gravity","pageid":1,"extract":"A force."}}}}'
+        result=self.post("command",text="What is gravity?",web="auto")
+        self.assertIn("A force.",result["text"])
+        fetch.assert_called_once()
+        fetch.reset_mock()
+        self.post("command",text="What is gravity?",web="auto",private=True)
+        self.post("command",text="Write a short story",web="auto")
+        summary=self.post("command",text="Summarize: News from school. Exam on Friday.",web="auto")
+        self.assertIn("Friday",summary["text"])
+        files=[dict(name="class.txt",text="Class starts at noon. Results on Monday.")]
+        self.assertIn("Monday",self.post("command",text="Results?",attachment=files,web="auto")["text"])
+        fetch.assert_not_called()
     def setUp(self):
         self.client=app.test_client()
 

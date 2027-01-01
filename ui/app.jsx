@@ -235,6 +235,35 @@ async function cloudRequest(action,args){
   return data;
 }
 function App() {
+  const worker=useRef(null);
+  const cancelQwen=useRef(null);
+  const [deck,setDeck]=useState(0);
+  const [qwen,setQwen]=useState(false);
+  function chooseQwen(){
+    if(!worker.current && !confirm("Load Qwen 2.5 (0.5B) from Hugging Face on your first question? About 512 MB plus runtime files. Uses device memory and may be slow. Answers can be inaccurate."))return;
+    setBrowserMode(true);
+    setQwen(true);
+  }
+  function generateQwen(args){
+    loading("Loading Qwen");
+    return new Promise((resolve,reject)=>{
+      const w=worker.current??=new Worker("./qwen-worker.mjs",{type:"module"});
+      const fail=message=>{
+        w.terminate();worker.current=null;cancelQwen.current=null;
+        reject(Error(message));
+      };
+      cancelQwen.current=()=>fail("Generation stopped.");
+      w.onerror=()=>fail("Qwen could not start. Check memory and network or select NeuralOS tools.");
+      w.onmessage=({data})=>{
+        if(data.progress)return loading(data.progress);
+        if(data.failed)return fail("Qwen could not generate a reply. Try a shorter question or switch to NeuralOS tools.");
+        cancelQwen.current=null;
+        w.onmessage=null;
+        resolve({text:data.text,model:"Qwen 2.5 · 0.5B",chat:true});
+      };
+      w.postMessage(args);
+    });
+  }
   const [browserMode,setBrowserMode]=useState(false);
   const [availability,setAvailability]=useState("unavailable");
   useEffect(()=>{
@@ -243,8 +272,8 @@ function App() {
   },[]);
   async function webCall(action,args){
     if(!browserMode || action!=="command")return cloudRequest(action,args);
-    const result=await browserAnswer(window.LanguageModel,args,loading);
-    setAvailability("available");
+    const result=qwen?await generateQwen(args):await browserAnswer(window.LanguageModel,args,loading);
+    if(!qwen)setAvailability("available");
     if(args.private)return {result};
     try{
       const turns=thread.filter(t=>t.r.chat).map(({text,r})=>({text,answer:r.text,model:r.model}));
@@ -798,14 +827,16 @@ function App() {
         <header>
           {collapsed && <Icon label="Toggle sidebar" onClick={()=>collapse(false)}><PanelLeft/></Icon>}
           {page==="Assistant" ? <label className="model-picker">
-            <select aria-label="Chat model" value={browserMode?"browser":state.model||""} disabled={!!busy}
+            <select aria-label="Chat model" value={qwen?"qwen":browserMode?"browser":state.model||""} disabled={!!busy}
               onChange={e=>{
                 if(hosted){
+                  if(e.target.value==="qwen")return chooseQwen();
                   const enable=e.target.value==="browser";
                   if(enable && availability==="downloadable" && !confirm("The first question will download your browser’s AI model. This can use several GB. Continue?"))return;
-                  setBrowserMode(enable);
+                  setQwen(false);setBrowserMode(enable);
                 }else{setCompare("");call("model",{model:e.target.value})}
               }}>
+              {hosted && <option value="qwen">Qwen 2.5 · 0.5B</option>}
               {hosted && availability!=="unavailable" && <option value="browser">Browser AI</option>}
               {(state.lab?.models||[]).map(m=><option value={m} key={m}>{m==="qwen3-vl:4b"?"Qwen3 VL 4B":m==="qwen3:4b-instruct"?"Qwen3 4B":m==="qwen2.5:1.5b"?"Qwen2.5 1.5B":m}</option>)}
               {!hosted && <option value="">Local commands</option>}
@@ -817,6 +848,7 @@ function App() {
           {busy && (
             <span className="busy">
               <LoaderCircle className="spin" />
+              {qwen && cancelQwen.current && <button onClick={()=>cancelQwen.current?.()}>Stop</button>}
               {busy.startsWith("Listening") && (
                 <button className="secondary" onClick={stopVoice}>
                   Stop
@@ -889,7 +921,7 @@ function App() {
               {hero ? (
                 <>
                   <div className="welcome"><Mark/>
-                    {hosted && <small>{browserMode?"Browser AI":state.model==="NeuralOS tools"?"Calculator · Weather · News":"Web"} · {temporary?"History off":"Cloud history"}</small>}
+                    {hosted && <small>{qwen?"Qwen · Answers may be approximate":browserMode?"Browser AI":state.model==="NeuralOS tools"?"Knowledge · Calculations · Live updates":"Web"} · {temporary?"History off":"Cloud history"}</small>}
                     <h1>{temporary?"Temporary chat":compare?"Compare answers":"How can I help?"}</h1>
                   </div>
                 </>
@@ -992,10 +1024,21 @@ function App() {
                 {composer}
                 {hero && !temporary && !attachment && !compare ? (
                   hosted && !browserMode && state.model==="NeuralOS tools" ?
-                  <div className="starters">
-                    {["(480 + 120) * 0.85","Weather in Kolkata","Latest technology news"].map(q=>
-                      <button key={q} disabled={!!busy} onClick={()=>focus(q)}>{q}</button>)}
-                  </div> : <div className="starters">
+                  <section className="discovery">
+                    <div><b>Quick start</b><button disabled={!!busy} onClick={()=>setDeck((deck+1)%3)}><RefreshCw/> More ideas</button></div>
+                    <div className="idea-grid">
+                      {[[Brain,"Explore",["What is quantum computing?","Explain plate tectonics","Who was Ada Lovelace?"]],
+                        [Zap,"Calculate",["15% of 2400","3x + 7 = 28","(480 + 120) * 0.85"]],
+                        [Globe,"Live updates",["Weather in Kolkata","Latest technology news","Weather in Tokyo"]],
+                        [FileText,"Key sentences",["Summarize: ","Summarize: ","Summarize: "]]].map(([I,label,ideas])=>
+                        <button key={label} disabled={!!busy} onClick={()=>focus(ideas[deck])}>
+                          <I/><b>{label}</b><span>{label==="Key sentences"?"Paste notes to extract highlights":ideas[deck]}</span>
+                        </button>)}
+                    </div>
+                    <button className="model-callout" disabled={!!busy} onClick={chooseQwen}>
+                      <Sparkles/><span><b>Write, code or brainstorm with Qwen</b><small>Optional browser model · 512 MB download</small></span><ArrowUpRight/>
+                    </button>
+                  </section> : <div className="starters">
                     {[[FilePenLine,"Write","Help me draft "],
                       [Lightbulb,"Brainstorm","Suggest five ideas for "],
                       [Code2,"Code","Help me build "],
@@ -1008,7 +1051,7 @@ function App() {
               </div>
               {hero && !temporary && !attachment && !compare && <div className="suggest">
                 <span>{browserMode?"Browser AI runs without web search.":hosted && state.model==="NeuralOS tools"?
-                  availability!=="unavailable"?"Choose Browser AI above for general questions.":"General AI unavailable in this browser.":
+                  web==="off"?"Web search is off.":"Topic searches use Wikipedia. Check the source for details.":
                   web==="auto"?"Current questions may use public web search.":web==="on"?"General questions go to public web search.":"Web search is off."} Chats save to History.</span>
               </div>}
             </section>

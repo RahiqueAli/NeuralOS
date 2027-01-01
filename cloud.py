@@ -6,6 +6,7 @@ from flask import Flask, request, session, abort
 from flask_sqlalchemy import SQLAlchemy
 from sqlalchemy.orm.exc import StaleDataError
 from web_answers import calculate, weather, headlines
+from quick_answers import quick
 
 app = Flask(__name__, static_folder="dist", static_url_path="")
 app.config.update(SECRET_KEY=os.environ["SECRET_KEY"], SESSION_COOKIE_SECURE=True,
@@ -46,14 +47,17 @@ def answer(p):
     if not q or len(q)>8000:
         raise ValueError("Enter a question of up to 8000 characters.")
     files=p.get("attachment") or []
-    if not files:
+    if not files and not q.lower().startswith("summarize:"):
         result=calculate(q)
         if result: return result
         if p.get("web") and not p.get("private"):
-            result=weather(q) or headlines(q)
+            try:
+                result=weather(q) or headlines(q)
+            except (OSError, ValueError):
+                result=None
             if result: return result
     if not model:
-        raise ValueError("AI is not configured yet. Calculations, weather and news are available.")
+        return quick(q,p)
     with quota_lock:
         now = time.monotonic()
         while requests and requests[0] <= now-60:

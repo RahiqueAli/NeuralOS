@@ -12,6 +12,7 @@ copyFileSync(
 );
 copyFileSync(join(font, "LICENSE"), "dist/inter.LICENSE.txt");
 copyFileSync("ui/index.html", "dist/index.html");
+copyFileSync("ui/qwen-worker.mjs", "dist/qwen-worker.mjs");
 await build({
   entryPoints: ["ui/app.jsx"],
   bundle: true,
