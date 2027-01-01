@@ -3,14 +3,14 @@
 <p align="center">
   <a href="https://github.com/RahiqueAli/NeuralOS"><img src="https://img.shields.io/badge/Repository-NeuralOS-2E1065?style=for-the-badge&amp;logo=github&amp;logoColor=white&amp;labelColor=130A24" alt="Repository — NeuralOS"></a>
   <a href="https://github.com/RahiqueAli/NeuralOS/releases/latest/download/NeuralOS.apk"><img src="https://img.shields.io/badge/APK%20Download-Android-2E1065?style=for-the-badge&amp;logo=android&amp;logoColor=white&amp;labelColor=130A24" alt="APK Download — Android"></a>
-  <a href="https://rahiqueali.github.io/NeuralOS/"><img src="https://img.shields.io/badge/Live%20Demo-GitHub%20Pages-2E1065?style=for-the-badge&amp;logo=githubpages&amp;logoColor=white&amp;labelColor=130A24" alt="Live demo — GitHub%20Pages"></a>
+  <a href="https://neuralos-rahique.onrender.com/"><img src="https://img.shields.io/badge/Live%20Demo-onrender.com-2E1065?style=for-the-badge&amp;logo=render&amp;logoColor=white&amp;labelColor=130A24" alt="Live demo — onrender.com"></a>
 </p>
 
-NeuralOS combines a Windows AI workspace with a lightweight Android and web companion.
+[Open NeuralOS Web](https://neuralos-rahique.onrender.com/) uses the Windows React interface with a Render backend and Neon PostgreSQL. History is linked to your browser cookie. Calculations, weather and news work independently of the optional AI provider. Desktop automation stays on Windows.
 
 ## NeuralOS Pocket · Android and web
 
-[Download the signed APK](https://github.com/RahiqueAli/NeuralOS/releases/latest/download/NeuralOS.apk) for Android 8 or newer with an updated Android System WebView, or [open the web app](https://rahiqueali.github.io/NeuralOS/). On Android, open the APK and confirm installation. If prompted, allow installation for the download app and switch that permission off afterward.
+[Download the signed APK](https://github.com/RahiqueAli/NeuralOS/releases/latest/download/NeuralOS.apk) for Android 8 or newer with an updated Android System WebView, or [open the web app](https://rahiqueali.github.io/NeuralOS/?pocket=1). On Android, open the APK and confirm installation. If prompted, allow installation for the download app and switch that permission off afterward.
 
 - **Smart tools** handles arithmetic and device time offline. Other questions use Wikipedia topic search or Open-Meteo for city weather. Try “weather in Kolkata” or “what is a neural network?”.
 - **My notes** finds matching passages in pasted text offline. Notes stay in memory until reload. Excerpts can appear in saved conversations.

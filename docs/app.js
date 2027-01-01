@@ -1,4 +1,5 @@
 'use strict';
+if(location.hostname==='rahiqueali.github.io' && !new URLSearchParams(location.search).has('pocket')) location.replace('https://neuralos-rahique.onrender.com/');
 const $ = id => document.getElementById(id);
 const storageKey = 'neuralos.pocket.v1';
 let chats = [], chat, temporary = false, mode = 'tools', notes = '', config = {}, pending;
