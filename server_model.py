@@ -1,4 +1,6 @@
 """Small CPU generator for servers without an external provider."""
+import ctypes
+import sys
 import hashlib
 import logging
 import shutil
@@ -52,6 +54,9 @@ def load(folder):
     options = ort.SessionOptions()
     options.intra_op_num_threads = 1
     options.enable_cpu_mem_arena = False
+    options.enable_mem_pattern = False
+    options.add_session_config_entry("session.intra_op.allow_spinning","0")
+    options.add_session_config_entry("session.disable_prepacking","1")
     options.graph_optimization_level = ort.GraphOptimizationLevel.ORT_DISABLE_ALL
     session = ort.InferenceSession(model,options,providers=["CPUExecutionProvider"])
     _runtime = session, Tokenizer.from_file(vocab)
@@ -61,7 +66,12 @@ def load(folder):
 def start():
     global status, _runtime
     try:
-        load(Path(tempfile.gettempdir())/"neuralos-smol")
+        with tempfile.TemporaryDirectory(prefix="neuralos-smol-") as cache:
+            load(Path(cache))
+        if sys.platform.startswith("linux"):
+            trim = getattr(ctypes.CDLL(None),"malloc_trim",None)
+            if trim:
+                trim(0)
         if not generate("Say hello.",[],[],"Brief",max_tokens=3):
             raise RuntimeError("No model output during startup")
     except Exception as exc:
@@ -98,9 +108,9 @@ def generate(question,history,sources,style,max_tokens=None):
         keys = [x.name for x in session.get_inputs()[3:]]
         cache = [np.empty((1,3,0,64),np.float32)]*len(keys)
         out,offset = [],0
-        deadline = time.monotonic()+65
+        deadline = time.monotonic()+40
         while time.monotonic()<deadline and len(out)<(max_tokens or (64 if style=="Brief" else 144)):
-            ids = prompt[offset:offset+32]
+            ids = prompt[offset:offset+16]
             end = offset+len(ids)
             feed = dict(zip(keys,cache))
             feed.update(input_ids=np.array([ids],np.int64),attention_mask=np.ones((1,end),np.int64),

@@ -14,6 +14,10 @@ class Encoder:
     def __init__(self):
         options = ort.SessionOptions()
         options.intra_op_num_threads = 2
+        if sys.platform.startswith("linux"):
+            options.enable_cpu_mem_arena = False
+            options.enable_mem_pattern = False
+            options.add_session_config_entry("session.intra_op.allow_spinning","0")
         self.model = ort.InferenceSession(
             str(BASE / "models/minilm.onnx"),
             options,
@@ -27,8 +31,9 @@ class Encoder:
         if not strings:
             return np.empty((0, 384), dtype=np.float32)
         batches = []
-        for i in range(0, len(strings), 12):
-            items = self.tokenizer.encode_batch(strings[i : i + 12])
+        batch_size = 2 if sys.platform.startswith("linux") else 12
+        for i in range(0, len(strings), batch_size):
+            items = self.tokenizer.encode_batch(strings[i : i + batch_size])
             ids = np.asarray([t.ids for t in items], dtype=np.int64)
             mask = np.asarray([t.attention_mask for t in items], dtype=np.int64)
             hidden = self.model.run(
