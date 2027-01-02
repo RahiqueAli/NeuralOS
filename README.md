@@ -18,7 +18,7 @@ On Render, NeuralOS runs [SmolLM2 135M Instruct](https://huggingface.co/HuggingF
 
 This small CPU model is best for short drafts and straightforward questions. It can repeat itself, misunderstand instructions or invent details. Answers are limited to 144 generated tokens, with a shorter limit for Brief. With retrieval enabled the model sees up to three shortened passages and the app appends matching excerpts for verification. Server inference runs one request at a time.
 
-Set `NEURALOS_SERVER_AI=true` to enable this fallback outside Render, or `false` to disable it. A configured external AI provider takes precedence. Browser Qwen remains optional.
+Set `NEURALOS_SERVER_AI=true` to enable this fallback on SQLite, or `false` to disable it. PostgreSQL deployments enable it by default. A configured external AI provider takes precedence. Browser Qwen remains optional.
 
 ## Retrieval-augmented generation (RAG)
 

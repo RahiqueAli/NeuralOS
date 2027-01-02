@@ -17,7 +17,7 @@ app.config.update(SECRET_KEY=os.environ["SECRET_KEY"], SESSION_COOKIE_SECURE=Tru
     SQLALCHEMY_DATABASE_URI=os.environ["DATABASE_URL"].replace("postgresql://","postgresql+psycopg://",1))
 db = SQLAlchemy(app)
 model = os.getenv("AI_MODEL") if os.getenv("AI_KEY") and os.getenv("AI_URL","").startswith("https://") else None
-if not model and os.getenv("NEURALOS_SERVER_AI", os.getenv("RENDER","false")).lower() in ("true","1"):
+if not model and os.getenv("NEURALOS_SERVER_AI", "true" if os.getenv("RENDER") or os.environ["DATABASE_URL"].startswith("postgres") else "false").lower() in ("true","1"):
     server_model.start()
 
 def active_model():
@@ -49,7 +49,7 @@ def home():
 @app.get("/healthz")
 def health():
     db.session.execute(db.text("select 1"))
-    return {"database":"ready","ai":bool(active_model()),"generator":active_model(),"pgvector":vector_store}
+    return {"database":"ready","ai":bool(active_model()),"generator":active_model(),"serverModel":server_model.status,"pgvector":vector_store}
 
 def answer(p,owner,lookup=False):
     q = p["text"].strip()

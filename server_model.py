@@ -11,10 +11,13 @@ import urllib.request
 NAME = "SmolLM2 135M"
 BASE = "https://huggingface.co/HuggingFaceTB/SmolLM2-135M-Instruct/resolve/12fd25f77366fa6b3b4b768ec3050bf629380bac/"
 _runtime = None
+status = "disabled"
 _slot = threading.Lock()
 
 
 def asset(folder, name, remote, digest):
+    global status
+    status = "loading "+name
     path = folder / name
     def valid(file):
         h = hashlib.sha256()
@@ -26,7 +29,7 @@ def asset(folder, name, remote, digest):
         with tempfile.NamedTemporaryFile(dir=folder, delete=False) as f:
             tmp = Path(f.name)
         try:
-            with urllib.request.urlopen(BASE+remote, timeout=60) as response, tmp.open("wb") as out:
+            with urllib.request.urlopen(BASE+remote+"?download=true", timeout=60) as response, tmp.open("wb") as out:
                 for block in iter(lambda: response.read(1024*1024), b""):
                     out.write(block)
             if not valid(tmp):
@@ -38,10 +41,11 @@ def asset(folder, name, remote, digest):
 
 
 def load(folder):
-    global _runtime
+    global _runtime, status
     folder.mkdir(exist_ok=True,parents=True)
     vocab = asset(folder,"smol.json","tokenizer.json","9ca9acddb6525a194ec8ac7a87f24fbba7232a9a15ffa1af0c1224fcd888e47c")
     model = asset(folder,"smol.onnx","onnx/model_int8.onnx","a7c33f9ef85d06734cc9d1f943f7e2ba57c77e769df727f4d3e217d9f672b0cc")
+    status = "initializing"
     from vectors import Tokenizer, ort
     options = ort.SessionOptions()
     options.intra_op_num_threads = 1
@@ -49,16 +53,19 @@ def load(folder):
     options.graph_optimization_level = ort.GraphOptimizationLevel.ORT_DISABLE_ALL
     session = ort.InferenceSession(model,options,providers=["CPUExecutionProvider"])
     _runtime = session, Tokenizer.from_file(vocab)
+    status = "ready"
 
 
 def start():
     def prepare():
+        global status
         for delay in (0,15,60):
             time.sleep(delay)
             try:
                 load(Path(tempfile.gettempdir())/"neuralos-smol")
                 return
-            except Exception:
+            except Exception as exc:
+                status = status.split(":")[0]+": "+type(exc).__name__+" "+str(getattr(exc,"code",""))
                 logging.exception("Server model initialization failed")
     threading.Thread(target=prepare,daemon=True).start()
 
