@@ -1,5 +1,7 @@
 """Small CPU generator for servers without an external provider."""
+from contextlib import contextmanager
 import ctypes
+import gc
 import sys
 import hashlib
 import logging
@@ -13,7 +15,7 @@ NAME = "SmolLM2 135M"
 WEIGHTS = Path(__file__).resolve().parent/"server_weights"
 _runtime = None
 status = "disabled"
-_slot = threading.Lock()
+_slot = threading.RLock()
 
 
 def asset(folder, name, digest):
@@ -63,16 +65,39 @@ def load(folder):
     status = "ready"
 
 
-def start():
+def trim_heap():
+    gc.collect()
+    if sys.platform.startswith("linux"):
+        trim = getattr(ctypes.CDLL(None),"malloc_trim",None)
+        if trim:
+            trim(0)
+
+
+@contextmanager
+def retrieval_slot():
+    """Keep only one model resident on memory-constrained servers."""
+    global _runtime, status
+    with _slot:
+        swap = _runtime is not None
+        if swap:
+            _runtime = None
+            status = "retrieving"
+            trim_heap()
+        try:
+            yield swap
+        finally:
+            if swap:
+                trim_heap()
+                start(check=False)
+
+
+def start(check=True):
     global status, _runtime
     try:
         with tempfile.TemporaryDirectory(prefix="neuralos-smol-") as cache:
             load(Path(cache))
-        if sys.platform.startswith("linux"):
-            trim = getattr(ctypes.CDLL(None),"malloc_trim",None)
-            if trim:
-                trim(0)
-        if not generate("Say hello.",[],[],"Brief",max_tokens=3):
+        trim_heap()
+        if check and not generate("Say hello.",[],[],"Brief",max_tokens=3):
             raise RuntimeError("No model output during startup")
     except Exception as exc:
         _runtime = None
@@ -81,7 +106,8 @@ def start():
 
 
 def ready():
-    return _runtime is not None
+    with _slot:
+        return _runtime is not None
 
 
 def generate(question,history,sources,style,max_tokens=None):

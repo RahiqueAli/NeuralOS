@@ -3,6 +3,7 @@ import json
 import math
 import re
 import threading
+import server_model
 from collections import Counter
 from sqlalchemy import text
 from sqlalchemy.exc import SQLAlchemyError
@@ -92,6 +93,8 @@ def retrieve(question, files, notes, owner, engine=None):
         rows.extend(chunks(note.data["title"],note.data["body"] or note.data["title"],(note.id,note.revision)))
     if not rows:
         return [],"empty"
+    if len(rows)==1 and rows[0]["key"] is None:
+        return [{k:rows[0][k] for k in ("name","start","quote")}],"single"
     words = terms(question)
     counts = Counter()
     for r in rows:
@@ -103,7 +106,13 @@ def retrieve(question, files, notes, owner, engine=None):
     rows = rows[:96]
     method = "hybrid"
     try:
-        semantic(question,rows,owner,engine)
+        global _encoder
+        with server_model.retrieval_slot() as swap:
+            try:
+                semantic(question,rows,owner,engine)
+            finally:
+                if swap:
+                    _encoder = None
     except (ImportError,OSError,RuntimeError,SQLAlchemyError):
         method = "keyword"
     top = rows[0]["lex"] or 1

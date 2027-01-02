@@ -16,7 +16,7 @@
 
 On Render, NeuralOS runs [SmolLM2 135M Instruct](https://huggingface.co/HuggingFaceTB/SmolLM2-135M-Instruct) on the server when no external provider is configured. The server loads the pinned INT8 ONNX model and tokenizer from [server_weights](server_weights) and verifies both checksums before loading. The server runs a short generation check at startup. If it fails, the built-in tools remain available. Check `generator` at `/healthz` to see which model is ready.
 
-This small CPU model is best for short drafts and straightforward questions. It can repeat itself, misunderstand instructions or invent details. Answers are limited to 144 generated tokens, with a shorter limit for Brief. With retrieval enabled the model sees up to three shortened passages and the app appends matching excerpts for verification. Server inference runs one request at a time.
+This small CPU model is best for short drafts and straightforward questions. It can repeat itself, misunderstand instructions or invent details. Answers are limited to 144 generated tokens, with a shorter limit for Brief. With retrieval enabled the model sees up to three shortened passages and the app appends matching excerpts for verification. Server inference runs one request at a time. Retrieval and generation share a memory budget and load sequentially. A single attached passage goes directly to the generator.
 
 Set `NEURALOS_SERVER_AI=true` to enable this fallback on SQLite, or `false` to disable it. PostgreSQL deployments enable it by default. A configured external AI provider takes precedence. Browser Qwen remains optional.
 
