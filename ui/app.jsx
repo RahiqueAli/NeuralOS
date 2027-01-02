@@ -847,7 +847,7 @@ function App() {
         {hosted&&!temporary&&<LibraryLinks page={page} go={go} busy={!!busy} counts={state.counts}/>}
         {hosted&&!temporary&&<nav className="extras"><h4>AI tools</h4>
           <button disabled={!!busy||fileCount>=4} onClick={()=>{go("Assistant");attachText()}}><FileText/>Documents</button>
-          <button disabled={!!busy} onClick={()=>{if(browserMode||state.model!=="NeuralOS tools"||chooseQwen())focus("Help me debug this code: ")}}><Code2/>Code assistant</button>
+          <button disabled={!!busy} onClick={()=>{focus("Help me debug this code: ")}}><Code2/>Code assistant</button>
           <button disabled={!!busy} onClick={()=>focus("Summarize: ")}><BookOpen/>Summarize notes</button>
         </nav>}
         {!temporary && <div className="recent">
@@ -1078,7 +1078,7 @@ function App() {
                 {composer}
                 {hero && !temporary && !attachment && !compare ? (
                   <Launchpad hosted={hosted} state={state} busy={!!busy} focus={focus} go={go}
-                    attach={attachText} generate={()=>!hosted||browserMode||state.model!=="NeuralOS tools"||chooseQwen()}
+                    attach={attachText} generate={()=>true}
                     open={async item=>{const data=await call("chat_open",{id:item.id});if(data)openChat(data)}}/>
                 ) : <div className="hint">{temporary?"Temporary chat · No search, history or memory":attachment?attachment.some(f=>f.image)?"Qwen3-VL · Image analysis · Web off":"Only the attached files are used for evidence":compare?"Two models answer independently":"Enter to send · Shift + Enter for a new line"}</div>}
               </div>

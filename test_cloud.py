@@ -49,6 +49,16 @@ class CloudTest(unittest.TestCase):
         self.assertIn("Friday",result["sources"][0]["quote"])
         self.assertNotIn("saved",result)
 
+    @patch("server_model.ready",return_value=True)
+    @patch("server_model.generate",return_value="Launch is Friday.")
+    def test_server_generation(self,generate,ready):
+        result=self.post("command",text="Draft a message",private=True)
+        self.assertEqual(result["model"],"SmolLM2 135M")
+        self.assertNotIn("saved",result)
+        result=self.post("command",text="Launch date?",attachment=[dict(name="plan",text="Launch is Friday.")])
+        self.assertEqual(generate.call_args.args[2],result["sources"])
+        self.assertIn("[1]",result["text"])
+
     def test_workspace(self):
         for kind in ("task","note","bookmark"):
             row=self.post("library_save",kind=kind,title="Review",body="Read answer")["items"][0]

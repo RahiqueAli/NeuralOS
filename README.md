@@ -12,6 +12,14 @@
 
 ![NeuralOS home in a desktop browser](preview/1360.png)
 
+## Server AI without a phone download
+
+On Render, NeuralOS runs [SmolLM2 135M Instruct](https://huggingface.co/HuggingFaceTB/SmolLM2-135M-Instruct) on the server when no external provider is configured. The server downloads a pinned INT8 ONNX model and tokenizer and verifies both checksums before loading. During startup the built-in tools remain available. Check `generator` at `/healthz` to see which model is ready.
+
+This small CPU model is best for short drafts and straightforward questions. It can repeat itself, misunderstand instructions or invent details. Answers are limited to 144 generated tokens, with a shorter limit for Brief. With retrieval enabled the model sees up to three shortened passages and the app appends matching excerpts for verification. Server inference runs one request at a time.
+
+Set `NEURALOS_SERVER_AI=true` to enable this fallback outside Render, or `false` to disable it. A configured external AI provider takes precedence. Browser Qwen remains optional.
+
 ## Retrieval-augmented generation (RAG)
 
 NeuralOS retrieves relevant passages before asking a model to write an answer. For example, a note that says “The automobile is parked in garage B” can match “Where is the car?” even though the two sentences use different words. Retrieval uses the bundled MiniLM encoder on the server. Searching does not require installing a model on your phone.
@@ -25,7 +33,7 @@ NeuralOS retrieves relevant passages before asking a model to write an answer. F
 
 | Mode | What happens after retrieval |
 | --- | --- |
-| NeuralOS tools without a hosted model | Shows matching sentences with numbered excerpts. This is extractive search. |
+| NeuralOS tools while no generator is ready | Shows matching sentences with numbered excerpts. This is extractive search. |
 | Hosted AI with provider settings | Sends the question, recent conversation context and selected passages to the configured model. The prompt asks for numbered citations and an explicit acknowledgment of missing evidence. |
 | Browser AI or optional Qwen | With note search enabled, the server retrieves notes and the browser model generates the answer. Browser-mode file attachments go directly to the browser model and bypass server ranking. |
 | Windows | Uses its local encoder and desktop model pipeline. |
@@ -79,8 +87,8 @@ The new interface adapts the supplied Stitch desktop, conversation and mobile de
 ### How answers work
 
 - **NeuralOS tools** handles calculations, weather, headlines, Wikipedia topic lookups and selected text passages. A topic lookup can miss the intended meaning. Check sources before relying on an answer.
-- **Write & Edit**, **Code & Debug** and **Brainstorm** prepare editable prompts. When there is no hosted language model or selected browser model, they offer Qwen 2.5 0.5B. This optional first download is about 512 MB plus runtime files. Small phones can run out of memory. Decline to keep using the built-in tools.
-- **Hosted AI** requires a compatible provider configured by the server operator. The model menu indicates the available mode. General answers can contain errors. Neither a language model nor paid API access is bundled in the APK.
+- **Write & Edit**, **Code & Debug** and **Brainstorm** prepare editable prompts. You can also select Qwen 2.5 0.5B in the model menu. This optional first download is about 512 MB plus runtime files. Small phones can run out of memory. Decline to keep using the built-in tools.
+- **External hosted AI** requires a compatible provider configured by the server operator. The model menu indicates the available mode. General answers can contain errors. Neither a language model nor paid API access is bundled in the APK.
 
 ## Web chat and history
 
@@ -142,7 +150,7 @@ Open [the local workspace](http://127.0.0.1:5000/). Use localhost for secure ses
 
 Create a Neon PostgreSQL database and configure the Render service from `render.yaml`. Set **DATABASE_URL** to the Neon connection string with TLS enabled. Keep **SECRET_KEY** stable and private. The app initializes missing tables at startup. Use a separate database for tests.
 
-To enable hosted generation, configure **AI_URL** with the full HTTPS chat completions endpoint, **AI_KEY** with the provider credential and **AI_MODEL** with its model ID. Keep them in the service environment. Leaving the provider unset enables the tools workflow.
+To enable hosted generation, configure **AI_URL** with the full HTTPS chat completions endpoint, **AI_KEY** with the provider credential and **AI_MODEL** with its model ID. Keep them in the service environment. Leaving the provider unset on Render enables the built-in server model.
 
 Render serves the committed `dist/` files. Before pushing a UI change, rebuild and include the generated changes. Check [service health](https://neuralos-rahique.onrender.com/healthz) after deployment, then test a calculation and reopen it from History. A health check alone cannot verify a generated answer. If the site returns 502, retry after startup and check Render logs, database connectivity and environment settings if it persists.
 

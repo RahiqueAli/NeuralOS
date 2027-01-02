@@ -8,6 +8,7 @@ from sqlalchemy.orm.exc import StaleDataError
 from web_answers import calculate, weather, headlines
 from quick_answers import quick
 import retrieval
+import server_model
 
 app = Flask(__name__, static_folder="dist", static_url_path="")
 app.config.update(SECRET_KEY=os.environ["SECRET_KEY"], SESSION_COOKIE_SECURE=True,
@@ -16,6 +17,12 @@ app.config.update(SECRET_KEY=os.environ["SECRET_KEY"], SESSION_COOKIE_SECURE=Tru
     SQLALCHEMY_DATABASE_URI=os.environ["DATABASE_URL"].replace("postgresql://","postgresql+psycopg://",1))
 db = SQLAlchemy(app)
 model = os.getenv("AI_MODEL") if os.getenv("AI_KEY") and os.getenv("AI_URL","").startswith("https://") else None
+if not model and os.getenv("NEURALOS_SERVER_AI", os.getenv("RENDER","false")).lower() in ("true","1"):
+    server_model.start()
+
+def active_model():
+    return model or (server_model.NAME if server_model.ready() else None)
+
 requests = deque()
 quota_lock = threading.Lock()
 
@@ -42,7 +49,7 @@ def home():
 @app.get("/healthz")
 def health():
     db.session.execute(db.text("select 1"))
-    return {"database":"ready","ai":bool(model),"pgvector":vector_store}
+    return {"database":"ready","ai":bool(active_model()),"generator":active_model(),"pgvector":vector_store}
 
 def answer(p,owner,lookup=False):
     q = p["text"].strip()
@@ -55,7 +62,7 @@ def answer(p,owner,lookup=False):
         notes=Entry.query.filter_by(owner=owner,kind="note").order_by(Entry.updated.desc()).limit(12) if use_notes else []
         sources,method=retrieval.retrieve(q,files,notes,owner,db.engine if vector_store else None)
         result=dict(chat=True,model="Document search",sources=sources,retrieval=method,text=retrieval.extract(q,sources))
-        if lookup or not model or not sources:
+        if lookup or not active_model() or not sources:
             return result
     if not sources and not q.lower().startswith("summarize:"):
         result=calculate(q)
@@ -66,8 +73,15 @@ def answer(p,owner,lookup=False):
             except (OSError, ValueError):
                 result=None
             if result: return result
-    if not model:
+    if not active_model():
         return quick(q,p)
+    if not model and not sources and not p.get("history") and not p.get("private"):
+        if q.lower().startswith("summarize:"):
+            return quick(q,p)
+        if p.get("web") and q.lower().startswith(("what is ","who is ","who was ","define ","explain ")):
+            reference=quick(q,p)
+            if reference["model"]=="Reference search":
+                return reference
     with quota_lock:
         now = time.monotonic()
         while requests and requests[0] <= now-60:
@@ -75,6 +89,17 @@ def answer(p,owner,lookup=False):
         if len(requests)>=10:
             abort(429)
         requests.append(now)
+    if not model:
+        try:
+            reply=server_model.generate(q,p.get("history") or [],sources,p.get("style"))
+        except RuntimeError:
+            reply=""
+        if not reply:
+            if sources: return result
+            return dict(chat=True,text="The server model is busy. Try again in a moment.",model=server_model.NAME)
+        if sources:
+            reply+="\n\n"+result["text"]
+        return dict(chat=True,text=reply,model=server_model.NAME,sources=sources)
     messages=[dict(role="system",content="You are NeuralOS. Give a helpful best-effort answer. State uncertainty. Style: "+str(p.get("style"))[:20])]
     for user,reply in p.get("history",[])[-3:]:
         messages.extend([dict(role="user",content=user[:3000]),dict(role="assistant",content=reply[:4000])])
@@ -207,7 +232,7 @@ def api():
         elif a!="state": abort(400)
         recent=[r for r in items() if not r["archived"]]
         recent.sort(key=lambda r:not r["pinned"])
-        name=model or "NeuralOS tools"
+        name=active_model() or "NeuralOS tools"
         counts=dict(db.session.query(Entry.kind,db.func.count(Entry.id)).filter(
             Entry.owner==owner,Entry.kind.in_(("note","task","bookmark")),
             db.or_(Entry.kind!="task",Entry.data["done"].as_boolean()==False)
