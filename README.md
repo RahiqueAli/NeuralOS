@@ -14,7 +14,7 @@
 
 ## Server AI without a phone download
 
-On Render, NeuralOS runs [SmolLM2 135M Instruct](https://huggingface.co/HuggingFaceTB/SmolLM2-135M-Instruct) on the server when no external provider is configured. The server downloads a pinned INT8 ONNX model and tokenizer and verifies both checksums before loading. During startup the built-in tools remain available. Check `generator` at `/healthz` to see which model is ready.
+On Render, NeuralOS runs [SmolLM2 135M Instruct](https://huggingface.co/HuggingFaceTB/SmolLM2-135M-Instruct) on the server when no external provider is configured. The server loads the pinned INT8 ONNX model and tokenizer from [server_weights](server_weights) and verifies both checksums before loading. During startup the built-in tools remain available. Check `generator` at `/healthz` to see which model is ready.
 
 This small CPU model is best for short drafts and straightforward questions. It can repeat itself, misunderstand instructions or invent details. Answers are limited to 144 generated tokens, with a shorter limit for Brief. With retrieval enabled the model sees up to three shortened passages and the app appends matching excerpts for verification. Server inference runs one request at a time.
 
