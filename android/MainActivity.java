@@ -14,13 +14,35 @@ public final class MainActivity extends Activity {
     private static final String ONLINE = "neuralos-rahique.onrender.com";
     private static final String POCKET = "https://" + HOST + "/index.html";
     private ValueCallback<Uri[]> picker;
+    private boolean multiple;
 
     @Override protected void onActivityResult(int request, int result, Intent data) {
         super.onActivityResult(request, result, data);
         if (request != 42 || picker == null) return;
-        Uri uri = result == RESULT_OK && data != null ? data.getData() : null;
-        picker.onReceiveValue(uri != null && "content".equals(uri.getScheme()) ? new Uri[]{uri} : null);
+        ValueCallback<Uri[]> callback = picker;
         picker = null;
+        if (result != RESULT_OK || data == null) {
+            callback.onReceiveValue(null);
+            return;
+        }
+        android.content.ClipData clip = data.getClipData();
+        int count = clip == null ? 1 : clip.getItemCount();
+        if (count < 1 || count > (multiple ? 4 : 1)) {
+            android.widget.Toast.makeText(this, multiple ? "Choose up to four files." : "Choose one file.",
+                android.widget.Toast.LENGTH_SHORT).show();
+            callback.onReceiveValue(null);
+            return;
+        }
+        Uri[] selected = new Uri[count];
+        for (int i = 0; i < count; i++) {
+            Uri uri = clip == null ? data.getData() : clip.getItemAt(i).getUri();
+            if (uri == null || !"content".equals(uri.getScheme())) {
+                callback.onReceiveValue(null);
+                return;
+            }
+            selected[i] = uri;
+        }
+        callback.onReceiveValue(selected);
     }
 
     @Override public void onCreate(Bundle state) {
@@ -41,11 +63,13 @@ public final class MainActivity extends Activity {
         settings.setAllowFileAccess(false);
         settings.setAllowContentAccess(false);
         settings.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
-        settings.setUserAgentString(settings.getUserAgentString() + " NeuralOSAndroid/0.10");
+        settings.setUserAgentString(settings.getUserAgentString() + " NeuralOSAndroid/0.10.1");
         web.setWebChromeClient(new WebChromeClient() {
             @Override public boolean onShowFileChooser(WebView view, ValueCallback<Uri[]> callback, FileChooserParams params) {
                 if (picker != null) return false;
-                Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
+                multiple = params.getMode() == FileChooserParams.MODE_OPEN_MULTIPLE;
+                Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT)
+                    .putExtra(Intent.EXTRA_ALLOW_MULTIPLE, multiple).addCategory(Intent.CATEGORY_OPENABLE)
                     .setType("*/*").putExtra(Intent.EXTRA_MIME_TYPES, new String[]{"text/*", "application/json"});
                 try {
                     startActivityForResult(intent, 42);

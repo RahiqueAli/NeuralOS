@@ -100,10 +100,12 @@ The new interface adapts the supplied Stitch desktop, conversation and mobile de
 
 The hosted workspace uses a secure cookie with a 90-day session lifetime. Clearing app storage, clearing cookies, switching browsers or using a second device can open a different workspace. Export important chats first. A matching display name cannot recover the original session. Temporary chats skip chat history. Network tools and external AI providers can still receive the inputs they need.
 
-## Android 0.10.0 and Pocket
+## Android 0.10.1 and Pocket
+
+Choose **+ → Attach files** to select up to four supported text files in one Android picker request. Ask a question to search the documents and read the cited passages. The online workspace uses the server model without downloading model weights to your phone. Pocket remains available offline.
 
 1. Download [NeuralOS.apk](https://github.com/RahiqueAli/NeuralOS/releases/latest/download/NeuralOS.apk) on Android 8 or newer. Keep Android System WebView updated.
-2. Open the file and choose **Update** if you already have the official 0.9.0 APK. Both versions use the same package and signing certificate. Avoid uninstalling if you want to keep Pocket history.
+2. Open the file and choose **Update** if you already have the official 0.9.0 or 0.10.0 APK. All three versions use the same package and signing certificate. Avoid uninstalling if you want to keep Pocket history.
 3. Launch NeuralOS online. To revisit the previous offline tools, open the sidebar and select **Open Pocket offline**. A network failure or server error while loading the main page also opens Pocket. Select **Open workspace** there to retry.
 4. Pocket history and hosted history remain separate. An already loaded workspace needs a connection for cloud actions. The offline fallback does not queue cloud edits.
 
