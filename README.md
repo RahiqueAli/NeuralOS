@@ -6,7 +6,49 @@
   <a href="https://neuralos-rahique.onrender.com/"><img src="https://img.shields.io/badge/Live%20Demo-onrender.com-2E1065?style=for-the-badge&amp;logo=render&amp;logoColor=white&amp;labelColor=130A24" alt="Live demo — onrender.com"></a>
 </p>
 
-[Open NeuralOS Web](https://neuralos-rahique.onrender.com/) uses the Windows React interface with a Render backend and Neon PostgreSQL. History is linked to your browser cookie. Calculations, weather and news work independently of the optional AI provider. Desktop automation stays on Windows.
+**NeuralOS brings conversations, notes and tasks into one workspace.** Ask a question, save the useful part of an answer and turn the next step into a task. The web app runs on Render with Neon PostgreSQL. Android opens that same app and includes Pocket for offline use. The Windows edition adds local models and desktop tools.
+
+[Open the live workspace](https://neuralos-rahique.onrender.com/) · [Download the signed APK](https://github.com/RahiqueAli/NeuralOS/releases/latest/download/NeuralOS.apk) · [Release notes](https://github.com/RahiqueAli/NeuralOS/releases)
+
+![NeuralOS home in a desktop browser](preview/1360.png)
+
+## What's new in the 0.10 workspace
+
+The new interface adapts the supplied Stitch desktop, conversation and mobile designs. The screens above and below show the running app with an empty test workspace.
+
+<table>
+<tr><td width="32%"><img src="preview/390.png" alt="NeuralOS mobile browser home with four shortcuts and bottom navigation"></td>
+<td valign="top">
+
+### Start a conversation
+
+1. Open **Discover** to choose an example, or type a question directly. Try `15% of 2400`, `Weather in Kolkata` or `What is photosynthesis?`.
+2. Choose **Documents** to attach up to four text files of 24,000 bytes each. Try asking which passages mention a deadline.
+3. Look for **Sources** when a reply includes references. Open a link to check the original material. On small screens the panel starts closed.
+4. Use **Continue working** to return to a chat. Pinned conversations take priority. On desktop the neighboring card opens Notes and shows your latest note title.
+
+### Organize the next step
+
+**Workspace** opens the mobile sidebar. Use **Saved replies** for excerpts, **Notes** for drafts and **Tasks** for next steps. **Daily overview** shows open task and saved reply counts, plus up to two unfinished tasks. The focus timer helps you work through one item at a time.
+
+**Profile** changes the greeting on this device. The display name is optional and does not sign you in.
+
+</td></tr></table>
+
+## Choose an edition
+
+| Edition | Best for | Where work is stored |
+| --- | --- | --- |
+| [Web](https://neuralos-rahique.onrender.com/) | Research, chat, prompt templates, tasks and notes | Neon, identified by a browser session cookie |
+| Android workspace | The hosted workspace with a phone layout and a file picker | Neon, using the app's own WebView session |
+| Pocket inside Android | Offline calculations, time and passage search | Device storage for history, memory for pasted notes |
+| Windows 0.9 tools | Local inference, desktop search, model comparisons and automation | Local Windows workspace, subject to the integrations you enable |
+
+### How answers work
+
+- **NeuralOS tools** handles calculations, weather, headlines, Wikipedia topic lookups and selected text passages. A topic lookup can miss the intended meaning. Check sources before relying on an answer.
+- **Write & Edit**, **Code & Debug** and **Brainstorm** prepare editable prompts. When there is no hosted language model or selected browser model, they offer Qwen 2.5 0.5B. This optional first download is about 512 MB plus runtime files. Small phones can run out of memory. Decline to keep using the built-in tools.
+- **Hosted AI** requires a compatible provider configured by the server operator. The model menu indicates the available mode. General answers can contain errors. Neither a language model nor paid API access is bundled in the APK.
 
 ## Web chat and history
 
@@ -14,9 +56,18 @@
 - Search History to see how many messages match and open the first matching exchange. Use **JSON** to download a plain-text chat backup. Treat the file as private.
 - **Import JSON** accepts a single NeuralOS conversation or Open WebUI chat of up to 250 KB. Review the confirmation before uploading. Only paired text from the active branch is copied into Imports. System messages, alternate branches, files, and metadata are excluded.
 
-## NeuralOS Pocket · Android and web
+### Privacy and continuity
 
-[Download the signed APK](https://github.com/RahiqueAli/NeuralOS/releases/latest/download/NeuralOS.apk) for Android 8 or newer with an updated Android System WebView, or [open the web app](https://rahiqueali.github.io/NeuralOS/?pocket=1). On Android, open the APK and confirm installation. If prompted, allow installation for the download app and switch that permission off afterward.
+The hosted workspace uses a secure cookie with a 90-day session lifetime. Clearing app storage, clearing cookies, switching browsers or using a second device can open a different workspace. Export important chats first. A matching display name cannot recover the original session. Temporary chats skip chat history. Network tools and external AI providers can still receive the inputs they need.
+
+## Android 0.10.0 and Pocket
+
+1. Download [NeuralOS.apk](https://github.com/RahiqueAli/NeuralOS/releases/latest/download/NeuralOS.apk) on Android 8 or newer. Keep Android System WebView updated.
+2. Open the file and choose **Update** if you already have the official 0.9.0 APK. Both versions use the same package and signing certificate. Avoid uninstalling if you want to keep Pocket history.
+3. Launch NeuralOS online. To revisit the previous offline tools, open the sidebar and select **Open Pocket offline**. A network failure or server error while loading the main page also opens Pocket. Select **Open workspace** there to retry.
+4. Pocket history and hosted history remain separate. An already loaded workspace needs a connection for cloud actions. The offline fallback does not queue cloud edits.
+
+### Pocket modes
 
 - **Smart tools** handles arithmetic and device time offline. Other questions use Wikipedia topic search or Open-Meteo for city weather. Try “weather in Kolkata” or “what is a neural network?”.
 - **My notes** finds matching passages in pasted text offline. Notes stay in memory until reload. Excerpts can appear in saved conversations.
@@ -26,6 +77,51 @@
 ### Build the Android app
 
 With Android SDK platform 35, Build Tools 35.0.0 and JDK 17 or newer, run `powershell -File android/build.ps1` on Windows. Override `-Sdk` and `-Jdk` if needed. The script packages the same three static files in `docs/` used by GitHub Pages. Keep the signing material in `.build/android/` private and backed up for upgrades. The output is `.build/android/NeuralOS.apk`.
+
+## Run the web workspace from source
+
+Use Node.js with npm and Python in a virtual environment. Run these commands from the repository root in PowerShell.
+
+```powershell
+npm ci
+npm run build
+python -m venv .venv
+.\.venv\Scripts\Activate.ps1
+python -m pip install -r requirements-cloud.txt
+$env:SECRET_KEY = python -c "import secrets; print(secrets.token_hex(32))"
+$env:DATABASE_URL = "sqlite:///neuralos-dev.db"
+python -m flask --app cloud run --host 127.0.0.1
+```
+
+Open [the local workspace](http://127.0.0.1:5000/). Use localhost for secure session cookies in development. The example generates a fresh signing secret each time you run the setup. Keep a stable private secret for persistent sessions.
+
+| Path | Responsibility |
+| --- | --- |
+| `ui/app.jsx`, `ui/Home.jsx`, `ui/stitch.css` | App shell, launch cards, navigation, context panel and responsive styles |
+| `ui/Library.jsx` | Saved answers, tasks, notes and focus timer |
+| `dist/` | Built assets served by Flask. Rebuild after editing the UI |
+| `cloud.py` | Session isolation, workspace entries, chat actions and provider requests |
+| `quick_answers.py`, `web_answers.py` | Topic lookup, text tools, calculations and live information |
+| `android/`, `docs/` | Android WebView, signing script and packaged offline frontend |
+| `render.yaml` | Render build command, start command and health check |
+
+### Deploy on Render with Neon
+
+Create a Neon PostgreSQL database and configure the Render service from `render.yaml`. Set **DATABASE_URL** to the Neon connection string with TLS enabled. Keep **SECRET_KEY** stable and private. The app initializes missing tables at startup. Use a separate database for tests.
+
+To enable hosted generation, configure **AI_URL** with the full HTTPS chat completions endpoint, **AI_KEY** with the provider credential and **AI_MODEL** with its model ID. Keep them in the service environment. Leaving the provider unset enables the tools workflow.
+
+Render serves the committed `dist/` files. Before pushing a UI change, rebuild and include the generated changes. Check [service health](https://neuralos-rahique.onrender.com/healthz) after deployment, then test a calculation and reopen it from History. A health check alone cannot verify a generated answer. If the site returns 502, retry after startup and check Render logs, database connectivity and environment settings if it persists.
+
+### Tests
+
+```powershell
+python -m unittest test_cloud
+node test_transfer.mjs
+python -m unittest discover -s tests
+```
+
+Cloud tests run against temporary SQLite storage. They cover workspace isolation, task completion, history, prompt management, tools and chat imports. The desktop suite uses the Windows dependencies described below.
 
 ## NeuralOS 0.9 for Windows
 

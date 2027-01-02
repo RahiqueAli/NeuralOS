@@ -7,6 +7,16 @@ os.environ.update(DATABASE_URL="sqlite://",SECRET_KEY=secrets.token_hex())
 from cloud import app
 
 class CloudTest(unittest.TestCase):
+    def test_overview(self):
+        def overview(client):
+            return client.post("/api",headers={"X-NeuralOS":"1"},json=dict(action="state")).json["state"]["overview"]
+        self.post("library_save",kind="note",title="Draft",body="Plan")
+        row=self.post("library_save",kind="task",title="Read",body="")["items"][0]
+        self.assertEqual(overview(self.client),dict(note="Draft",tasks=["Read"]))
+        self.assertEqual(overview(app.test_client()),dict(note=None,tasks=[]))
+        self.post("library_toggle",kind="task",id=row["id"])
+        self.assertEqual(overview(self.client)["tasks"],[])
+
     def test_workspace(self):
         for kind in ("task","note","bookmark"):
             row=self.post("library_save",kind=kind,title="Review",body="Read answer")["items"][0]

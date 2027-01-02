@@ -58,7 +58,11 @@ import { Prompts, Listen, examples as starters } from "./Studio";
 import "./glass.css";
 import { Create, Research, Desktop, Learn, Corrections } from "./Workspace";
 
+import {Launchpad,MobileNav,Sources} from "./Home";
+import {Compass,Orbit,Menu,UserRound} from "lucide-react";
+import "./stitch.css";
 const nav = {
+  Discover:Compass,
   Assistant: MessageSquare,
   Create: Palette,
   Research: Telescope,
@@ -238,12 +242,19 @@ async function cloudRequest(action,args){
 function App() {
   const worker=useRef(null);
   const cancelQwen=useRef(null);
-  const [deck,setDeck]=useState(0);
+  const [nickname,setName]=useState(localStorage.neuralName||"");
+  const [sources,showSources]=useState(()=>innerWidth>1120);
+  const hour=new Date().getHours();
+  const greeting="Good "+(hour<12?"morning":hour<18?"afternoon":"evening")+(nickname?", "+nickname:"")+".";
+  function profile(){
+    const value=prompt("Display name on this device",nickname);
+    if(value!==null){localStorage.neuralName=value.trim().slice(0,25);setName(localStorage.neuralName)}
+  }
   const [qwen,setQwen]=useState(false);
   function chooseQwen(){
     if(!worker.current && !confirm("Load Qwen 2.5 (0.5B) from Hugging Face on your first question? About 512 MB plus runtime files. Uses device memory and may be slow. Answers can be inaccurate."))return;
     setBrowserMode(true);
-    setQwen(true);
+    setQwen(true);return true;
   }
   function generateQwen(args){
     loading("Loading Qwen");
@@ -313,7 +324,7 @@ function App() {
     [hits, found] = useState(null),
     [models, setModels] = useState([]),
     [memory, write] = useState("");
-  const [dark, theme] = useState(() => localStorage.getItem("dark") === "true");
+  const [dark, theme] = useState(() => localStorage.getItem("dark") !== "false");
   const [wake, setWake] = useState("off"),
     [hotkey, setHotkey] = useState(false);
   const [screen, review] = useState(null);
@@ -519,7 +530,7 @@ function App() {
       }
       if (e.ctrlKey && e.key === "k" && !busy) {
         e.preventDefault();
-        focus(draft);
+        if(hosted)go("History");else focus(draft);
       }
       if (e.ctrlKey && e.key === "n" && !busy) {
         e.preventDefault();
@@ -665,6 +676,16 @@ function App() {
     const timer = setInterval(() => tick((n) => n + 1), 1000);
     return () => clearInterval(timer);
   }, [busy]);
+  const references=thread.flatMap(({r})=>r.webSources||[]);
+  for(const {r} of thread){
+    const match=r.text?.match(/https:\/\/en\.wikipedia\.org\/\?curid=\d+/);
+    if(match) references.push({title:r.text.split("\n")[0].replaceAll("*",""),url:match[0]});
+  }
+  for(const f of attachment||[]) references.push({title:f.name});
+  async function attachText(){
+    const data=await call("chat_attach",{remaining:4-fileCount},"Choose documents");
+    addFiles(data?.files);
+  }
   const hero = !thread.length && !pending;
   const available = state.lab?.models || [];
   const fileCount = attachment?.length || 0;
@@ -716,7 +737,7 @@ function App() {
       <textarea
         aria-label="Command"
         maxLength="3000"
-        placeholder={attachment ? "Ask about your files…" : temporary ? "Ask a private question…" : compare ? "Ask both models…" : web==="on" ? "Ask about weather or news…" : "Ask anything, or type / for prompts…"}
+        placeholder={!hero?"Ask a follow-up…":attachment ? "Ask about your files…" : temporary ? "Ask a private question…" : compare ? "Ask both models…" : web==="on" ? "Ask about weather or news…" : "Ask anything, or type / for prompts…"}
         value={draft}
         readOnly={!!busy}
         ref={input}
@@ -782,18 +803,20 @@ function App() {
     </div>
   );
   return (
-    <div className={"app " + (collapsed ? "collapse" : "")}>
+    <div className={"app stitch "+(hosted?"online ":"") + (collapsed ? "collapse" : "")}>
+      {hosted&&!collapsed&&<button className="shade" aria-label="Close menu" onClick={()=>collapse(true)}/>}
       <aside>
         <div className="brand">
-          <Mark />NeuralOS<div className="grow"/><Icon label="Collapse sidebar" onClick={()=>collapse(true)}><PanelLeft/></Icon>
+          <Orbit className="sigil"/>NeuralOS<div className="grow"/><Icon label="Collapse sidebar" onClick={()=>collapse(true)}><PanelLeft/></Icon>
         </div>
         <button className="new" onClick={fresh} disabled={!!busy}>
-          <SquarePen />New chat<kbd aria-hidden="true">Ctrl N</kbd>
+          <Plus />New Chat
         </button>
+        {hosted&&<button className="lookup" onClick={()=>go("History")}><Search/>Search chats<kbd>Ctrl K</kbd></button>}
         <nav>
-          {(hosted?["Assistant","History","Prompts"]:["Assistant","History","Create","Prompts","Files"]).map(name=>{
+          {(hosted?["Assistant","Discover","History","Prompts"]:["Assistant","History","Create","Prompts","Files"]).map(name=>{
             const I=nav[name];return <button className={page===name ? "active":""} key={name} onClick={()=>go(name)}>
-              <I/>{name}{name==="History"&&<kbd aria-hidden="true">Ctrl H</kbd>}
+              <I/>{name==="Prompts"?"Prompt Library":name}
             </button>
           })}
           {!hosted && <button aria-expanded={workspace} onClick={()=>{setWorkspace(!workspace);localStorage.workspaceOpen=String(!workspace)}}>
@@ -804,6 +827,11 @@ function App() {
           })}</div>}
         </nav>
         {hosted&&!temporary&&<LibraryLinks page={page} go={go} busy={!!busy} counts={state.counts}/>}
+        {hosted&&!temporary&&<nav className="extras"><h4>AI tools</h4>
+          <button disabled={!!busy||fileCount>=4} onClick={()=>{go("Assistant");attachText()}}><FileText/>Documents</button>
+          <button disabled={!!busy} onClick={()=>{if(browserMode||state.model!=="NeuralOS tools"||chooseQwen())focus("Help me debug this code: ")}}><Code2/>Code assistant</button>
+          <button disabled={!!busy} onClick={()=>focus("Summarize: ")}><BookOpen/>Summarize notes</button>
+        </nav>}
         {!temporary && <div className="recent">
           {[true,false].map(pin=>{
             const items=(state.recent||[]).filter(i=>!!i.pinned===pin);
@@ -817,7 +845,8 @@ function App() {
           })}
         </div>}
         <div className="grow" />
-        {hosted&&<FocusTimer/>}
+        {hosted&&navigator.userAgent.includes("NeuralOSAndroid/")&&<a href="https://appassets.androidplatform.net/index.html">Open Pocket offline</a>}
+        {hosted&&<><FocusTimer/><button className="profile" onClick={profile}><UserRound/>{nickname||"Personalize"}<Settings/></button></>}
         {!hosted && <button
           className={page === "Settings" ? "active" : ""}
           onClick={() => go("Settings")}
@@ -828,7 +857,7 @@ function App() {
       </aside>
       <main>
         <header>
-          {collapsed && <Icon label="Toggle sidebar" onClick={()=>collapse(false)}><PanelLeft/></Icon>}
+          {collapsed && <Icon label="Toggle sidebar" onClick={()=>collapse(false)}><Menu/></Icon>}
           {page==="Assistant" ? <label className="model-picker">
             <select aria-label="Chat model" value={qwen?"qwen":browserMode?"browser":state.model||""} disabled={!!busy}
               onChange={e=>{
@@ -848,6 +877,7 @@ function App() {
           {page==="Assistant" && available.length>1 && state.model && !attachment?.some(f=>f.image) && <Icon label="Compare models" aria-pressed={!!compare} disabled={!!busy}
             onClick={()=>setCompare(compare?"":available.find(m=>m!==state.model))}><Columns2/></Icon>}
           <div className="grow" />
+          {page==="Assistant"&&!hero&&references.length>0&&<button className="context-button" onClick={()=>showSources(!sources)}><BookOpen/>Sources ({references.length})</button>}
           {busy && (
             <span className="busy">
               <LoaderCircle className="spin" />
@@ -923,9 +953,9 @@ function App() {
             <section className={"assistant " + (hero ? "hero" : "chat")}>
               {hero ? (
                 <>
-                  <div className="welcome"><Mark/>
-                    {hosted && <small>{qwen?"Qwen · Answers may be approximate":browserMode?"Browser AI":state.model==="NeuralOS tools"?"Knowledge · Calculations · Live updates":"Web"} · {temporary?"History off":"Cloud history"}</small>}
-                    <h1>{temporary?"Temporary chat":compare?"Compare answers":"How can I help?"}</h1>
+                  <div className="welcome"><Orbit className="sigil"/>
+                    <h1>{temporary?"Temporary chat":compare?"Compare answers":greeting}</h1>
+                    <p>{temporary?"This chat stays out of history.":qwen?"Qwen 2.5 · Check generated answers.":"What are we working on today?"}</p>
                   </div>
                 </>
               ) : (
@@ -935,7 +965,7 @@ function App() {
                       <div className="turn" key={i}>
                         <div className="question">{text}</div>
                         <div className="answer">
-                          <Mark />
+                          <Sparkles className="sigil"/>
                           <Response
                             r={r}
                             reveal={reveal}
@@ -1029,30 +1059,9 @@ function App() {
                 </div>}
                 {composer}
                 {hero && !temporary && !attachment && !compare ? (
-                  hosted && !browserMode && state.model==="NeuralOS tools" ?
-                  <section className="discovery">
-                    <div><b>Quick start</b><button disabled={!!busy} onClick={()=>setDeck((deck+1)%3)}><RefreshCw/> More ideas</button></div>
-                    <div className="idea-grid">
-                      {[[Brain,"Explore",["What is quantum computing?","Explain plate tectonics","Who was Ada Lovelace?"]],
-                        [Zap,"Calculate",["15% of 2400","3x + 7 = 28","(480 + 120) * 0.85"]],
-                        [Globe,"Live updates",["Weather in Kolkata","Latest technology news","Weather in Tokyo"]],
-                        [FileText,"Key sentences",["Summarize: ","Summarize: ","Summarize: "]]].map(([I,label,ideas])=>
-                        <button key={label} disabled={!!busy} onClick={()=>focus(ideas[deck])}>
-                          <I/><b>{label}</b><span>{label==="Key sentences"?"Paste notes to extract highlights":ideas[deck]}</span>
-                        </button>)}
-                    </div>
-                    <button className="model-callout" disabled={!!busy} onClick={chooseQwen}>
-                      <Sparkles/><span><b>Write, code or brainstorm with Qwen</b><small>Optional browser model · 512 MB download</small></span><ArrowUpRight/>
-                    </button>
-                  </section> : <div className="starters">
-                    {[[FilePenLine,"Write","Help me draft "],
-                      [Lightbulb,"Brainstorm","Suggest five ideas for "],
-                      [Code2,"Code","Help me build "],
-                      [Globe,"Live news","Latest news about "]].filter(([,title])=>!browserMode||title!=="Live news").map(([I,title,prompt])=>
-                      <button key={title} disabled={!!busy} onClick={()=>{if(title==="Live news"&&web==="off")notify("Choose Web auto or Web on to fetch live news.");focus(prompt)}}>
-                        <I/>{title}
-                      </button>)}
-                  </div>
+                  <Launchpad hosted={hosted} state={state} busy={!!busy} focus={focus} go={go}
+                    attach={attachText} generate={()=>!hosted||browserMode||state.model!=="NeuralOS tools"||chooseQwen()}
+                    open={async item=>{const data=await call("chat_open",{id:item.id});if(data)openChat(data)}}/>
                 ) : <div className="hint">{temporary?"Temporary chat · No search, history or memory":attachment?attachment.some(f=>f.image)?"Qwen3-VL · Image analysis · Web off":"Only the attached files are used for evidence":compare?"Two models answer independently":"Enter to send · Shift + Enter for a new line"}</div>}
               </div>
               {hero && !temporary && !attachment && !compare && <div className="suggest">
@@ -1074,6 +1083,9 @@ function App() {
               }
             >
               {hosted&&<LibraryPage page={page} busy={!!busy} call={call} focus={focus} notify={notify}/>}
+              {page==="Discover"&&<div className="discover-page"><h2>Discover</h2><p>Choose a starting point, then edit your question before sending.</p>
+                {["Latest technology news","Weather in Kolkata","What is quantum computing?","Explain plate tectonics","Who was Ada Lovelace?","15% of 2400","3x + 7 = 28"].map(q=>
+                  <button key={q} onClick={()=>{setQwen(false);setBrowserMode(false);setWeb("auto");focus(q)}}><Compass/>{q}<ArrowUpRight/></button>)}</div>}
               {page === "Create" && <Create call={call} busy={busy}/>}
               {page === "Research" && <Research call={call} busy={busy} state={state}/>}
               {page === "Desktop & sync" && <Desktop call={call} busy={busy}/>}
@@ -1477,6 +1489,8 @@ function App() {
           </section>
         )}
       </main>
+      {page==="Assistant"&&!hero&&references.length>0&&sources&&<Sources items={references} close={()=>showSources(false)}/>}
+      {hosted&&<MobileNav page={page} go={go} fresh={fresh} workspace={()=>collapse(false)} profile={profile}/>}
       {screen && (
         <div className="overlay">
           <form

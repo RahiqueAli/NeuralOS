@@ -196,7 +196,10 @@ def api():
             Entry.owner==owner,Entry.kind.in_(("note","task","bookmark")),
             db.or_(Entry.kind!="task",Entry.data["done"].as_boolean()==False)
         ).group_by(Entry.kind).all())
-        return dict(result=result,state=dict(recent=recent[:20],model=name,lab=dict(models=[name]),counts=counts))
+        note=library.filter_by(kind="note").order_by(Entry.updated.desc()).first()
+        tasks=library.filter(Entry.kind=="task",Entry.data["done"].as_boolean()==False).order_by(Entry.updated.desc()).limit(2)
+        overview=dict(note=note.data["title"] if note else None,tasks=[t.data["title"] for t in tasks])
+        return dict(result=result,state=dict(overview=overview,recent=recent[:20],model=name,lab=dict(models=[name]),counts=counts))
     except StaleDataError:
         return dict(error="Chat changed. Reopen it from History before continuing.")
     except ValueError as e:

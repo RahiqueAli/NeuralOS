@@ -1,5 +1,5 @@
 param(
-    [string]$Sdk = 'C:\Android\sdk',
+    [string]$Sdk = $(if ($env:ANDROID_HOME) { $env:ANDROID_HOME } else { 'C:\Android Development' }),
     [string]$Jdk = 'C:\Program Files\Android\Android Studio\jbr'
 )
 $ErrorActionPreference = 'Stop'
