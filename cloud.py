@@ -49,7 +49,7 @@ def home():
 @app.get("/healthz")
 def health():
     db.session.execute(db.text("select 1"))
-    return {"database":"ready","ai":bool(active_model()),"generator":active_model(),"serverModel":server_model.status,"startupCheck":server_model.ready(),"sequential":True,"pgvector":vector_store}
+    return {"database":"ready","ai":bool(active_model()),"generator":active_model(),"serverModel":server_model.status,"startupCheck":server_model.ready(),"inferenceThreads":1,"pgvector":vector_store}
 
 def answer(p,owner,lookup=False):
     q = p["text"].strip()
