@@ -42,7 +42,7 @@ export function MobileNav({go,fresh,profile,workspace,page}){
 }
 export function Sources({items,close}){
   return <section className="references"><h3>Context & sources<button aria-label="Close sources" onClick={close}><X/></button></h3>
-    {items.map(({title,url,quote},i)=><article key={i}><small>{url?"Reference "+(i+1):"Attached file"}</small>
+    {items.map(({title,url,quote},i)=><article key={i}><small>{url?"Reference "+(i+1):quote?"Passage "+(i+1):"Attached file"}</small>
       <b>{title}</b>{quote&&<p>{quote.slice(0,250)}</p>}{/^https?:\/\//.test(url)&&<a href={url} target="_blank" rel="noreferrer">Open source ↗</a>}</article>)}
   </section>
 }

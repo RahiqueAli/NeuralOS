@@ -6,11 +6,43 @@
   <a href="https://neuralos-rahique.onrender.com/"><img src="https://img.shields.io/badge/Live%20Demo-onrender.com-2E1065?style=for-the-badge&amp;logo=render&amp;logoColor=white&amp;labelColor=130A24" alt="Live demo — onrender.com"></a>
 </p>
 
-**NeuralOS brings conversations, notes and tasks into one workspace.** Ask a question, save the useful part of an answer and turn the next step into a task. The web app runs on Render with Neon PostgreSQL. Android opens that same app and includes Pocket for offline use. The Windows edition adds local models and desktop tools.
+**NeuralOS is an AI workspace with retrieval-augmented generation (RAG) for saved notes and documents.** Ask a question, save the useful part of an answer and turn the next step into a task. The web app runs on Render with Neon PostgreSQL. Android opens that same app and includes Pocket for offline use. The Windows edition adds local models and desktop tools.
 
 [Open the live workspace](https://neuralos-rahique.onrender.com/) · [Download the signed APK](https://github.com/RahiqueAli/NeuralOS/releases/latest/download/NeuralOS.apk) · [Release notes](https://github.com/RahiqueAli/NeuralOS/releases)
 
 ![NeuralOS home in a desktop browser](preview/1360.png)
+
+## Retrieval-augmented generation (RAG)
+
+NeuralOS retrieves relevant passages before asking a model to write an answer. For example, a note that says “The automobile is parked in garage B” can match “Where is the car?” even though the two sentences use different words. Retrieval uses the bundled MiniLM encoder on the server. Searching does not require installing a model on your phone.
+
+### Try it on the web or in the Android workspace
+
+1. Open **Workspace → Notes** and save a note titled *Launch plan* containing “The pilot starts on 18 July in Pune.”
+2. Start a new chat, choose **+ → Search my notes** and ask “When and where does the pilot start?” The indicator above the input shows when note search is active. Close it to stop searching.
+3. Open **source excerpts** under the answer to check the numbered passages and character ranges. Use **Sources** to review references across the conversation.
+4. For a one-off document question, use **+ → Attach files** in NeuralOS tools mode. To reuse that material across chats, save it as a note.
+
+| Mode | What happens after retrieval |
+| --- | --- |
+| NeuralOS tools without a hosted model | Shows matching sentences with numbered excerpts. This is extractive search. |
+| Hosted AI with provider settings | Sends the question, recent conversation context and selected passages to the configured model. The prompt asks for numbered citations and an explicit acknowledgment of missing evidence. |
+| Browser AI or optional Qwen | With note search enabled, the server retrieves notes and the browser model generates the answer. Browser-mode file attachments go directly to the browser model and bypass server ranking. |
+| Windows | Uses its local encoder and desktop model pipeline. |
+| Pocket offline | Uses local text matching without the Neon index. |
+
+### How retrieval works
+
+- **Chunking.** The server splits notes and attached text into passages of up to 760 characters with 120 characters of overlap. It considers the 12 most recently edited notes in the current workspace. Pinning a chat does not add it to the knowledge base.
+- **Hybrid ranking.** Rare keyword matches prioritize up to 96 candidates. MiniLM produces 384-dimensional normalized vectors. The ranker combines cosine similarity, weighted term matches and query coverage, filters weak matches and removes duplicate text. At most four passages become evidence. Long inputs can miss relevant material outside the candidate set.
+- **Storage.** PostgreSQL deployments try to enable pgvector and create the `note_vectors` table at startup. The first search computes missing note embeddings. Later searches reuse vectors only for the same owner, entry and revision. Editing invalidates the cache and deleting a note cascades to its vectors. Attachments and questions are never added to this vector cache.
+- **Fallbacks.** SQLite and PostgreSQL without the extension can compute similarity in memory. If the encoder is unavailable, keyword ranking can still return excerpts. The health endpoint reports `pgvector` for database vector support and `ai` for hosted provider configuration. Neither flag establishes answer accuracy.
+
+### Privacy and limitations
+
+Saved-note search starts off. Temporary chats skip saved-note retrieval. A normal conversation can retain retrieved excerpts in its history after a source note changes or is deleted. Delete that conversation separately if necessary. Turning off search does not remove earlier messages from conversation context. If you enable a hosted provider, relevant passages can be sent to it.
+
+RAG does not train the model. It supplies evidence at question time. Verify the excerpts when details matter, since generated citations can be incorrect. The knowledge base follows the current browser session and does not automatically synchronize across different devices.
 
 ## What's new in the 0.10 workspace
 
@@ -101,6 +133,7 @@ Open [the local workspace](http://127.0.0.1:5000/). Use localhost for secure ses
 | `ui/Library.jsx` | Saved answers, tasks, notes and focus timer |
 | `dist/` | Built assets served by Flask. Rebuild after editing the UI |
 | `cloud.py` | Session isolation, workspace entries, chat actions and provider requests |
+| `retrieval.py`, `vectors.py`, `models/minilm.onnx` | Passage splitting, keyword scoring, MiniLM embeddings, pgvector cache and reranking |
 | `quick_answers.py`, `web_answers.py` | Topic lookup, text tools, calculations and live information |
 | `android/`, `docs/` | Android WebView, signing script and packaged offline frontend |
 | `render.yaml` | Render build command, start command and health check |
@@ -121,7 +154,7 @@ node test_transfer.mjs
 python -m unittest discover -s tests
 ```
 
-Cloud tests run against temporary SQLite storage. They cover workspace isolation, task completion, history, prompt management, tools and chat imports. The desktop suite uses the Windows dependencies described below.
+Cloud tests run against temporary SQLite storage and use the bundled MiniLM model. They verify semantic retrieval, isolation, note edits and deletion, source history and a simulated provider request. They cover workspace isolation, task completion, history, prompt management, tools and chat imports. The desktop suite uses the Windows dependencies described below.
 
 ## NeuralOS 0.9 for Windows
 

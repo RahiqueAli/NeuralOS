@@ -17,6 +17,38 @@ class CloudTest(unittest.TestCase):
         self.post("library_toggle",kind="task",id=row["id"])
         self.assertEqual(overview(self.client)["tasks"],[])
 
+    def test_rag(self):
+        note=self.post("library_save",kind="note",title="Logistics",body="The automobile is parked in garage B.")["items"][0]
+        query=dict(text="Where is the car?",useNotes=True)
+        hit=self.post("command",**query)
+        self.assertEqual(hit["retrieval"],"hybrid")
+        self.assertIn("garage B",hit["sources"][0]["quote"])
+        self.assertEqual(self.post("chat_open",id=hit["saved"]["id"])["turns"][0]["sources"],hit["sources"])
+        self.assertEqual(self.post("retrieve",private=True,**query)["sources"],[])
+        self.assertEqual(self.post("retrieve",text="Where is the car?")["sources"],[])
+        other=app.test_client().post("/api",headers={"X-NeuralOS":"1"},json=dict(action="retrieve",**query))
+        self.assertEqual(other.json["result"]["sources"],[])
+        note.update(body="The car is parked in garage A.")
+        self.post("library_save",kind="note",**note)
+        self.assertIn("garage A",self.post("retrieve",**query)["text"])
+        self.post("library_delete",kind="note",id=note["id"])
+        self.assertEqual(self.post("retrieve",**query)["sources"],[])
+
+    @patch.dict(os.environ,AI_KEY="test",AI_URL="https://example.invalid/chat")
+    @patch("cloud.model","test")
+    @patch("cloud.urllib.request.urlopen")
+    def test_grounded_prompt(self,urlopen):
+        import json
+        urlopen.return_value.__enter__.return_value.read.return_value=json.dumps(
+            {"choices":[{"message":{"content":"Friday [1]"}}]})
+        files=[dict(name="schedule",text="OMIT-ME "+("trees and flowers. "*320)+"Project deadline is Friday.")]
+        result=self.post("command",private=True,text="When is the project deadline?",attachment=files)
+        messages=json.loads(urlopen.call_args.args[0].data)["messages"]
+        self.assertIn("Friday",messages[-1]["content"])
+        self.assertNotIn("OMIT-ME",messages[-1]["content"])
+        self.assertIn("Friday",result["sources"][0]["quote"])
+        self.assertNotIn("saved",result)
+
     def test_workspace(self):
         for kind in ("task","note","bookmark"):
             row=self.post("library_save",kind=kind,title="Review",body="Read answer")["items"][0]
