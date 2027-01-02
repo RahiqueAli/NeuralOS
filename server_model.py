@@ -59,24 +59,22 @@ def load(folder):
 
 
 def start():
-    def prepare():
-        global status
-        for delay in (0,15,60):
-            time.sleep(delay)
-            try:
-                load(Path(tempfile.gettempdir())/"neuralos-smol")
-                return
-            except Exception as exc:
-                status = status.split(":")[0]+": "+type(exc).__name__+" "+str(getattr(exc,"code",""))
-                logging.exception("Server model initialization failed")
-    threading.Thread(target=prepare,daemon=True).start()
+    global status, _runtime
+    try:
+        load(Path(tempfile.gettempdir())/"neuralos-smol")
+        if not generate("Say hello.",[],[],"Brief",max_tokens=3):
+            raise RuntimeError("No model output during startup")
+    except Exception as exc:
+        _runtime = None
+        status = "startup failed: "+type(exc).__name__
+        logging.exception("Server model initialization failed")
 
 
 def ready():
     return _runtime is not None
 
 
-def generate(question,history,sources,style):
+def generate(question,history,sources,style,max_tokens=None):
     from vectors import np
     if not _slot.acquire(timeout=3):
         raise RuntimeError("Generator busy")
@@ -101,7 +99,7 @@ def generate(question,history,sources,style):
         cache = [np.empty((1,3,0,64),np.float32)]*len(keys)
         out,offset = [],0
         deadline = time.monotonic()+65
-        while time.monotonic()<deadline and len(out)<(64 if style=="Brief" else 144):
+        while time.monotonic()<deadline and len(out)<(max_tokens or (64 if style=="Brief" else 144)):
             ids = prompt[offset:offset+32]
             end = offset+len(ids)
             feed = dict(zip(keys,cache))
