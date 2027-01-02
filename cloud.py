@@ -17,8 +17,26 @@ app.config.update(SECRET_KEY=os.environ["SECRET_KEY"], SESSION_COOKIE_SECURE=Tru
     SQLALCHEMY_DATABASE_URI=os.environ["DATABASE_URL"].replace("postgresql://","postgresql+psycopg://",1))
 db = SQLAlchemy(app)
 model = os.getenv("AI_MODEL") if os.getenv("AI_KEY") and os.getenv("AI_URL","").startswith("https://") else None
-if not model and os.getenv("NEURALOS_SERVER_AI", "true" if os.getenv("RENDER") or os.environ["DATABASE_URL"].startswith("postgres") else "false").lower() in ("true","1"):
-    server_model.start()
+_worker_pid = None
+_startup_lock = threading.Lock()
+
+@app.before_request
+def initialize_worker():
+    # Gunicorn can preload the app in the parent. Never share its connections
+    # or create an inference thread before the server workers fork.
+    global _worker_pid
+    if _worker_pid == os.getpid():
+        return
+    with _startup_lock:
+        if _worker_pid == os.getpid():
+            return
+        if db.engine.dialect.name=="postgresql":
+            db.engine.dispose(close=False)
+        default="true" if os.getenv("RENDER") or db.engine.dialect.name=="postgresql" else "false"
+        if not model and os.getenv("NEURALOS_SERVER_AI",default).lower() in ("true","1"):
+            server_model.start()
+        _worker_pid=os.getpid()
+
 
 def active_model():
     return model or (server_model.NAME if server_model.ready() else None)
@@ -49,7 +67,7 @@ def home():
 @app.get("/healthz")
 def health():
     db.session.execute(db.text("select 1"))
-    return {"database":"ready","ai":bool(active_model()),"generator":active_model(),"serverModel":server_model.status,"startupCheck":server_model.ready(),"inferenceThreads":1,"pgvector":vector_store}
+    return {"database":"ready","ai":bool(active_model()),"generator":active_model(),"serverModel":server_model.status,"startupCheck":server_model.ready(),"workerReady":_worker_pid==os.getpid(),"pgvector":vector_store}
 
 def answer(p,owner,lookup=False):
     q = p["text"].strip()

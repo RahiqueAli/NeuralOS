@@ -116,7 +116,7 @@ def generate(question,history,sources,style,max_tokens=None):
     if not _slot.acquire(timeout=3):
         raise RuntimeError("Generator busy")
     try:
-        return _worker.submit(_run,question,history,sources,style,max_tokens).result()
+        return _worker.submit(_run,question,history,sources,style,max_tokens).result(timeout=55)
     finally:
         _slot.release()
 
